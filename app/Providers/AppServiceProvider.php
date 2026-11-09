@@ -34,7 +34,7 @@ class AppServiceProvider extends ServiceProvider
         'viewLabReports', 'viewLabReport', 'enterLabResults', 'correctLabResults', 'releaseLabReport',
         'viewPrescriptions', 'managePrescriptions',
         'viewLabRequisitions', 'viewLabRequisition', 'orderLabTests', 'cancelLabRequisition',
-        'viewAssessments', 'recordAssessment', 'manageIntake', 'viewIntake',
+        'viewAssessments', 'manageIntake', 'viewIntake',
     ];
 
     /**

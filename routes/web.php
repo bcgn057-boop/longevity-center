@@ -222,10 +222,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('patients/{patient}/assessments', [AssessmentController::class, 'show'])
             ->can('viewAssessments', FunctionalAssessment::class)
             ->name('patients.assessments.show');
-        // Which kinds the user may record is checked in the controller.
-        Route::post('patients/{patient}/assessments', [AssessmentController::class, 'store'])
-            ->can('viewAssessments', FunctionalAssessment::class)
-            ->name('patients.assessments.store');
         Route::get('patients/{patient}/lab-history', LabHistoryController::class)
             ->can('viewLabReports', LabReport::class)
             ->name('patients.lab-history');

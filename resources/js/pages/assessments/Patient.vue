@@ -1,12 +1,9 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
-import AssessmentFormCard from '@/components/assessments/AssessmentFormCard.vue';
 import AssessmentSummary from '@/components/assessments/AssessmentSummary.vue';
 import { index as patientsIndex, show as showPatient } from '@/routes/patients';
-import { store } from '@/routes/patients/assessments';
 import type {
     AssessmentEntry,
-    AssessmentForm,
     LatestMeasurement,
 } from '@/types';
 
@@ -16,10 +13,8 @@ defineProps<{
         full_name: string;
         medical_record_number: string | null;
     };
-    forms: AssessmentForm[];
     latest: LatestMeasurement[];
     history: AssessmentEntry[];
-    today: string;
 }>();
 
 defineOptions({
@@ -35,7 +30,7 @@ defineOptions({
     <div class="flex h-full max-w-5xl flex-1 flex-col gap-6 p-4">
         <div>
             <h1 class="text-xl font-semibold">
-                Measurements and functional tests
+                Measurement history
             </h1>
             <p class="text-sm">
                 <Link
@@ -52,19 +47,9 @@ defineOptions({
 
         <AssessmentSummary :latest="latest" :history="history" />
 
-        <div class="grid gap-6 lg:grid-cols-2">
-            <AssessmentFormCard
-                v-for="form in forms"
-                :key="form.kind"
-                :form="form"
-                :url="store(patient.id).url"
-                :today="today"
-                :hint="
-                    form.kind === 'at_center'
-                        ? 'Only doctors and practitioners can record these, here in the clinic.'
-                        : 'The patient can also enter these from their portal.'
-                "
-            />
-        </div>
+        <p class="text-sm text-muted-foreground">
+            To add measurements, use the Functional assessment and scoring
+            section on the patient's Measurements tab.
+        </p>
     </div>
 </template>

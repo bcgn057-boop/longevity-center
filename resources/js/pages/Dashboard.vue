@@ -1,11 +1,18 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
-import { computed } from 'vue';
-import ChartCard from '@/components/dashboard/ChartCard.vue';
-import DashboardCard from '@/components/dashboard/DashboardCard.vue';
+import { Head, Link, router } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
+import ColumnChart from '@/components/dashboard/ColumnChart.vue';
 import { dashboardIcons } from '@/components/dashboard/icons';
 import { toneFor } from '@/components/dashboard/tones';
+import BadgeStatusPill from '@/components/ui/intelly/BadgeStatusPill.vue';
+import CalendarWidget from '@/components/ui/intelly/CalendarWidget.vue';
+import DashboardStatCard from '@/components/ui/intelly/DashboardStatCard.vue';
+import type { Tone as CardTone } from '@/components/ui/intelly/tones';
+import IntellyDashboardLayout from '@/layouts/IntellyDashboardLayout.vue';
 import { dashboard } from '@/routes';
+import { index as myAppointments } from '@/routes/my-appointments';
+import { index as myProtocols } from '@/routes/my-protocols';
+import { update as updateAdherence } from '@/routes/my-protocols/adherence';
 import type { DashboardAction, DashboardSection } from '@/types';
 
 const props = defineProps<{
@@ -16,6 +23,28 @@ const props = defineProps<{
     sections: DashboardSection[];
     actions: DashboardAction[];
     notice: string | null;
+    // Cards a patient can open in place, and their details, loaded on first open.
+    inlinePanels: string[];
+    protocolDetails?: {
+        id: number;
+        protocol: string;
+        name: string;
+        dosage: string | null;
+        instructions: string | null;
+        frequency_label: string;
+        date: string;
+        taken: boolean;
+        notes: string | null;
+    }[];
+    appointmentDetails?: {
+        id: number;
+        date_label: string;
+        start: string;
+        end: string;
+        duration_minutes: number;
+        type_label: string;
+        doctor: { name: string };
+    }[];
 }>();
 
 defineOptions({
@@ -47,30 +76,91 @@ const todayLabel = computed(() => {
         { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' },
     );
 });
+
+const panelProps = {
+    protocol: 'protocolDetails',
+    appointments: 'appointmentDetails',
+} as const;
+
+// The card whose details are showing; clicking it again hides them.
+const openPanel = ref<string | null>(null);
+const panelLoading = ref(false);
+
+function togglePanel(key: string): void {
+    if (openPanel.value === key) {
+        openPanel.value = null;
+
+        return;
+    }
+
+    openPanel.value = key;
+
+    const prop = panelProps[key as keyof typeof panelProps];
+
+    if (props[prop] === undefined) {
+        panelLoading.value = true;
+        router.reload({
+            only: [prop],
+            onFinish: () => (panelLoading.value = false),
+        });
+    }
+}
+
+const ticking = ref<number | null>(null);
+
+function tick(item: NonNullable<typeof props.protocolDetails>[number]): void {
+    if (ticking.value !== null) {
+        return;
+    }
+
+    ticking.value = item.id;
+    router.put(
+        updateAdherence(item.id).url,
+        { date: item.date, taken: !item.taken, notes: item.notes ?? '' },
+        {
+            preserveScroll: true,
+            // Refresh the card counts along with the ticked item.
+            only: ['sections', 'protocolDetails'],
+            onFinish: () => (ticking.value = null),
+        },
+    );
+}
+
+const cardTones: CardTone[] = ['yellow', 'pink', 'lime', 'blue'];
+const toneAt = (index: number): CardTone => cardTones[index % cardTones.length];
+
+// Calendar view state, starting on the clinic's today.
+const [todayYear, todayMonth] = props.today.split('-').map(Number);
+const viewYear = ref(todayYear);
+const viewMonth = ref(todayMonth - 1);
+const selectedDate = ref<string | null>(props.today);
+
+function shiftMonth(delta: number) {
+    const next = new Date(viewYear.value, viewMonth.value + delta, 1);
+    viewYear.value = next.getFullYear();
+    viewMonth.value = next.getMonth();
+}
 </script>
 
 <template>
     <Head title="Dashboard" />
 
-    <div class="flex h-full flex-1 flex-col gap-8 overflow-x-auto p-4">
-        <div
-            class="rounded-2xl border border-sidebar-border/70 bg-linear-to-r from-emerald-600/10 via-sky-600/5 to-violet-600/10 px-5 py-6 dark:border-sidebar-border dark:from-emerald-600/15 dark:to-violet-600/15"
-        >
-            <h1 class="text-2xl font-semibold tracking-tight">
+    <IntellyDashboardLayout>
+        <template #header>
+            <h1 class="text-3xl font-semibold tracking-tight">
                 {{ salutation }}, {{ greeting }}
             </h1>
-            <p class="mt-1 text-sm text-muted-foreground">
-                {{ todayLabel
-                }}<span v-if="role">
-                    ·
-                    <span class="font-medium text-foreground">{{ role }}</span>
-                </span>
+            <p class="flex items-center gap-2 text-sm text-ink-muted">
+                {{ todayLabel }}
+                <BadgeStatusPill v-if="role" tone="blue" size="sm">
+                    {{ role }}
+                </BadgeStatusPill>
             </p>
-        </div>
+        </template>
 
         <p
             v-if="notice"
-            class="rounded-xl border px-4 py-3 text-sm text-muted-foreground"
+            class="rounded-card bg-surface px-card py-3 text-sm text-ink-muted shadow-soft"
         >
             {{ notice }}
         </p>
@@ -80,46 +170,177 @@ const todayLabel = computed(() => {
             :key="section.title"
             class="space-y-4"
         >
-            <h2
-                class="text-sm font-semibold tracking-wide text-muted-foreground uppercase"
-            >
+            <h2 class="text-sm font-semibold tracking-wide text-ink-muted uppercase">
                 {{ section.title }}
             </h2>
             <p
                 v-if="section.empty"
-                class="rounded-xl border px-4 py-3 text-sm text-muted-foreground"
+                class="rounded-card bg-surface px-card py-3 text-sm text-ink-muted shadow-soft"
             >
                 {{ section.empty }}
             </p>
             <template v-else>
-                <div
-                    class="grid auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-4"
-                >
-                    <DashboardCard
-                        v-for="card in section.cards"
+                <div class="grid auto-rows-fr gap-card-gap sm:grid-cols-2 2xl:grid-cols-4">
+                    <component
+                        :is="inlinePanels.includes(card.key) ? 'button' : card.href ? Link : 'div'"
+                        v-for="(card, index) in section.cards"
                         :key="card.key"
-                        :card="card"
-                    />
+                        :href="inlinePanels.includes(card.key) ? undefined : (card.href ?? undefined)"
+                        :type="inlinePanels.includes(card.key) ? 'button' : undefined"
+                        :aria-expanded="inlinePanels.includes(card.key) ? openPanel === card.key : undefined"
+                        class="group block rounded-card text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        @click="inlinePanels.includes(card.key) && togglePanel(card.key)"
+                    >
+                        <DashboardStatCard
+                            :title="card.label"
+                            :tone="toneAt(index)"
+                            :metric="card.value"
+                            class="h-full transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-soft-lg motion-reduce:transition-none motion-reduce:group-hover:translate-y-0"
+                            :class="openPanel === card.key && 'ring-2 ring-ink'"
+                        >
+                            <template #action>
+                                <component
+                                    :is="dashboardIcons[card.key]"
+                                    v-if="dashboardIcons[card.key]"
+                                    class="size-5 opacity-70"
+                                    aria-hidden="true"
+                                />
+                            </template>
+                            <BadgeStatusPill :tone="toneAt(index)" size="sm" class="bg-white/60">
+                                {{ card.detail }}
+                            </BadgeStatusPill>
+                        </DashboardStatCard>
+                    </component>
                 </div>
+
+                <section
+                    v-if="openPanel === 'protocol'"
+                    class="space-y-3 rounded-card bg-surface p-card shadow-soft"
+                >
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h3 class="text-base font-semibold">Today's protocol</h3>
+                        <Link
+                            :href="myProtocols()"
+                            class="text-sm text-brand-ink underline-offset-4 hover:underline"
+                        >
+                            Open full protocol
+                        </Link>
+                    </div>
+                    <p v-if="panelLoading && !protocolDetails" class="text-sm text-ink-muted">
+                        Loading…
+                    </p>
+                    <p
+                        v-else-if="protocolDetails && protocolDetails.length === 0"
+                        class="text-sm text-ink-muted"
+                    >
+                        Nothing to tick off today.
+                    </p>
+                    <ul v-else class="divide-y">
+                        <li
+                            v-for="item in protocolDetails"
+                            :key="item.id"
+                            class="flex items-start gap-3 py-3"
+                        >
+                            <input
+                                :id="`dash-item-${item.id}`"
+                                type="checkbox"
+                                class="mt-1 size-4 accent-brand"
+                                :checked="item.taken"
+                                :disabled="ticking === item.id"
+                                @change="tick(item)"
+                            />
+                            <label :for="`dash-item-${item.id}`" class="min-w-0 flex-1 cursor-pointer">
+                                <span
+                                    class="block text-sm font-medium"
+                                    :class="item.taken && 'text-ink-muted line-through'"
+                                >
+                                    {{ item.name }}
+                                    <span v-if="item.dosage" class="font-normal text-ink-muted">
+                                        · {{ item.dosage }}
+                                    </span>
+                                </span>
+                                <span class="block text-xs text-ink-muted">
+                                    {{ item.protocol }} · {{ item.frequency_label }}
+                                </span>
+                                <span v-if="item.instructions" class="block text-xs text-ink-muted">
+                                    {{ item.instructions }}
+                                </span>
+                            </label>
+                        </li>
+                    </ul>
+                </section>
+
+                <section
+                    v-if="openPanel === 'appointments'"
+                    class="space-y-3 rounded-card bg-surface p-card shadow-soft"
+                >
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h3 class="text-base font-semibold">Upcoming appointments</h3>
+                        <Link
+                            :href="myAppointments()"
+                            class="text-sm text-brand-ink underline-offset-4 hover:underline"
+                        >
+                            Manage or cancel
+                        </Link>
+                    </div>
+                    <p v-if="panelLoading && !appointmentDetails" class="text-sm text-ink-muted">
+                        Loading…
+                    </p>
+                    <p
+                        v-else-if="appointmentDetails && appointmentDetails.length === 0"
+                        class="text-sm text-ink-muted"
+                    >
+                        You have no upcoming appointments.
+                    </p>
+                    <ul v-else class="divide-y">
+                        <li
+                            v-for="appointment in appointmentDetails"
+                            :key="appointment.id"
+                            class="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"
+                        >
+                            <span class="font-medium">
+                                {{ appointment.date_label }}, {{ appointment.start }}–{{ appointment.end }}
+                            </span>
+                            <span class="text-ink-muted">
+                                {{ appointment.type_label }} with {{ appointment.doctor.name }}
+                                · {{ appointment.duration_minutes }} min
+                            </span>
+                        </li>
+                    </ul>
+                </section>
+
                 <div
                     v-if="section.charts?.length"
-                    class="grid gap-4"
-                    :class="
-                        section.charts.length >= 3
-                            ? 'md:grid-cols-3'
-                            : 'md:grid-cols-2'
-                    "
+                    class="grid gap-card-gap"
+                    :class="section.charts.length >= 3 ? 'md:grid-cols-3' : 'md:grid-cols-2'"
                 >
-                    <ChartCard
+                    <DashboardStatCard
                         v-for="chart in section.charts"
                         :key="chart.key"
-                        :chart="chart"
-                        :compact="section.charts.length >= 3"
-                    />
+                        :title="chart.title"
+                        tone="neutral"
+                    >
+                        <template #action>
+                            <component
+                                :is="dashboardIcons[chart.key]"
+                                v-if="dashboardIcons[chart.key]"
+                                class="size-5 text-ink-muted"
+                                aria-hidden="true"
+                            />
+                        </template>
+                        <p class="mb-2 text-xs text-ink-muted">
+                            <span class="font-medium text-ink tabular-nums">{{ chart.total }}</span>
+                            {{ chart.unit }} in the last {{ chart.points.length }} days
+                        </p>
+                        <ColumnChart
+                            :chart="chart"
+                            :height="section.charts.length >= 3 ? 72 : 120"
+                        />
+                    </DashboardStatCard>
                 </div>
                 <p
                     v-if="(section.charts?.length ?? 0) >= 3"
-                    class="text-xs text-muted-foreground"
+                    class="text-xs text-ink-muted"
                 >
                     Each chart has its own scale, so small counts stay visible.
                     Compare the totals, not the bar heights.
@@ -127,25 +348,36 @@ const todayLabel = computed(() => {
             </template>
         </section>
 
-        <section v-if="actions.length" class="space-y-4">
-            <h2
-                class="text-sm font-semibold tracking-wide text-muted-foreground uppercase"
+        <p v-if="sections.length" class="text-xs text-ink-muted">
+            Figures are counts only. Open a card to see the details, which are
+            recorded in the audit log.
+        </p>
+
+        <template #sidebar>
+            <CalendarWidget
+                :year="viewYear"
+                :month="viewMonth"
+                :selected="selectedDate"
+                @select="selectedDate = $event"
+                @prev="shiftMonth(-1)"
+                @next="shiftMonth(1)"
+            />
+
+            <section
+                v-if="actions.length"
+                class="flex flex-col gap-3 rounded-card bg-surface p-card shadow-soft"
             >
-                Quick actions
-            </h2>
-            <div
-                class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
-            >
+                <h2 class="text-sm font-semibold">Quick actions</h2>
                 <component
                     :is="action.download ? 'a' : Link"
                     v-for="action in actions"
                     :key="action.key + action.href"
                     :href="action.href"
                     :download="action.download || undefined"
-                    class="group flex items-center gap-3 rounded-xl border border-sidebar-border/70 bg-card px-4 py-3 transition duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none motion-reduce:hover:translate-y-0 dark:border-sidebar-border"
+                    class="group flex items-center gap-3 rounded-card bg-white px-3 py-2 transition duration-200 hover:shadow-soft focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
                     <span
-                        class="flex size-9 shrink-0 items-center justify-center rounded-lg"
+                        class="flex size-9 shrink-0 items-center justify-center rounded-pill"
                         :class="toneFor(action.key).icon"
                         aria-hidden="true"
                     >
@@ -156,22 +388,13 @@ const todayLabel = computed(() => {
                         />
                     </span>
                     <span class="min-w-0">
-                        <span class="block text-sm font-medium">
-                            {{ action.label }}
-                        </span>
-                        <span
-                            class="block truncate text-xs text-muted-foreground"
-                        >
+                        <span class="block text-sm font-medium">{{ action.label }}</span>
+                        <span class="block truncate text-xs text-ink-muted">
                             {{ action.description }}
                         </span>
                     </span>
                 </component>
-            </div>
-        </section>
-
-        <p v-if="sections.length" class="text-xs text-muted-foreground">
-            Figures are counts only. Open a card to see the details, which are
-            recorded in the audit log.
-        </p>
-    </div>
+            </section>
+        </template>
+    </IntellyDashboardLayout>
 </template>

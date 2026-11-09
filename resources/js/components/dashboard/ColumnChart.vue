@@ -4,7 +4,7 @@ import { computed, ref, useId } from 'vue';
 import { toneFor } from '@/components/dashboard/tones';
 import type { DashboardChart } from '@/types';
 
-// One series of daily counts as columns, with a tooltip on hover or focus
+// One series of daily counts as a line, with a tooltip on hover or focus
 // and a table for screen readers.
 const props = defineProps<{
     chart: DashboardChart;
@@ -29,7 +29,6 @@ const max = computed(() =>
 const band = computed(
     () => width.value / Math.max(1, props.chart.points.length),
 );
-const barWidth = computed(() => Math.min(36, Math.max(6, band.value * 0.6)));
 
 const lastIndex = computed(() => props.chart.points.length - 1);
 const maxIndex = computed(() =>
@@ -52,20 +51,12 @@ function day(date: string, options: Intl.DateTimeFormatOptions): string {
 const bars = computed(() =>
     props.chart.points.map((point, index) => {
         const h = (point.value / max.value) * plotHeight.value;
-        const x = band.value * index + (band.value - barWidth.value) / 2;
-        const y = baseline.value - h;
-        const r = Math.min(4, h, barWidth.value / 2);
 
         return {
             ...point,
             index,
             center: band.value * index + band.value / 2,
-            y,
-            // Rounded at the data end, square on the baseline.
-            path:
-                h <= 0
-                    ? ''
-                    : `M${x},${baseline.value}V${y + r}Q${x},${y} ${x + r},${y}H${x + barWidth.value - r}Q${x + barWidth.value},${y} ${x + barWidth.value},${y + r}V${baseline.value}Z`,
+            y: baseline.value - h,
             tick:
                 index === lastIndex.value
                     ? 'Today'
@@ -76,6 +67,18 @@ const bars = computed(() =>
                 (index === lastIndex.value || index === maxIndex.value),
         };
     }),
+);
+
+const linePath = computed(() =>
+    bars.value
+        .map((bar, i) => `${i === 0 ? 'M' : 'L'}${bar.center},${bar.y}`)
+        .join(''),
+);
+
+const areaPath = computed(() =>
+    bars.value.length
+        ? `${linePath.value}L${bars.value.at(-1)!.center},${baseline.value}L${bars.value[0].center},${baseline.value}Z`
+        : '',
 );
 
 const active = ref<number | null>(null);
@@ -106,15 +109,23 @@ const activeBar = computed(() =>
                 class="stroke-border"
                 stroke-width="1"
             />
+            <path :d="areaPath" :class="tone.fill" opacity="0.12" />
+            <path
+                :d="linePath"
+                fill="none"
+                :class="tone.stroke"
+                stroke-width="2.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+            />
             <g v-for="bar in bars" :key="bar.date">
-                <path
-                    v-if="bar.path"
-                    :d="bar.path"
-                    :class="tone.fill"
-                    class="transition-opacity duration-150"
-                    :opacity="
-                        active === null || active === bar.index ? 1 : 0.45
-                    "
+                <circle
+                    :cx="bar.center"
+                    :cy="bar.y"
+                    :r="active === bar.index ? 5 : 3.5"
+                    :class="[tone.fill, 'stroke-card']"
+                    stroke-width="2"
+                    class="transition-[r] duration-150"
                 />
                 <text
                     v-if="bar.labelled"

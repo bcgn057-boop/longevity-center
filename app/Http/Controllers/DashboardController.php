@@ -3,7 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Dashboard\DashboardData;
+use App\Enums\AppointmentStatus;
+use App\Enums\AuditEvent;
+use App\Http\Resources\AppointmentResource;
+use App\Models\Appointment;
+use App\Models\Patient;
+use App\Models\Prescription;
 use App\Models\User;
+use App\Prescriptions\PrescriptionPresenter;
+use App\Services\AuditLogger;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -18,11 +26,90 @@ class DashboardController extends Controller
         $user = $request->user();
         abort_unless($user instanceof User, 403);
 
+        $patient = $user->can('access-patient-portal') && ! $user->can('viewAny', Patient::class) ? $user->patient : null;
+        $patient = $patient instanceof Patient ? $patient : null;
+
         return Inertia::render('Dashboard', [
             'greeting' => $user->name,
             'role' => $user->role?->slug->label(),
             'today' => now((string) config('clinic.timezone'))->toDateString(),
+            // Cards a patient can open in place, with their details loaded
+            // the first time one is opened.
+            'inlinePanels' => $patient ? ['protocol', 'appointments'] : [],
+            'protocolDetails' => $patient ? Inertia::optional(fn () => $this->protocolDetails($patient)) : null,
+            'appointmentDetails' => $patient ? Inertia::optional(fn () => $this->appointmentDetails($patient, $request)) : null,
             ...DashboardData::for($user),
         ]);
+    }
+
+    /**
+     * The patient's protocol items for today, with whether each is ticked.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function protocolDetails(Patient $patient): array
+    {
+        $days = PrescriptionPresenter::trackedDays();
+        $today = Prescription::today();
+
+        $prescriptions = $patient->prescriptions()
+            ->inEffect()
+            ->with(['currentItems.adherences' => fn ($query) => $query->whereDate('scheduled_date', '>=', $days[0])])
+            ->orderBy('starts_on')
+            ->orderBy('id')
+            ->get();
+
+        app(AuditLogger::class)->record(AuditEvent::PrescriptionListed, auditable: $patient, metadata: [
+            'context' => 'self',
+            'results' => $prescriptions->count(),
+        ]);
+
+        $items = [];
+
+        foreach (PrescriptionPresenter::forPatient($prescriptions) as $prescription) {
+            foreach ($prescription['items'] as $item) {
+                $day = collect($item['days'])->firstWhere('date', $today);
+
+                if ($day && $day['scheduled']) {
+                    $items[] = [
+                        'id' => $item['id'],
+                        'protocol' => $prescription['title'],
+                        'name' => $item['name'],
+                        'dosage' => $item['dosage'],
+                        'instructions' => $item['instructions'],
+                        'frequency_label' => $item['frequency_label'],
+                        'date' => $today,
+                        'taken' => $day['taken'],
+                        'notes' => $day['notes'],
+                    ];
+                }
+            }
+        }
+
+        return $items;
+    }
+
+    /**
+     * The patient's upcoming scheduled appointments.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function appointmentDetails(Patient $patient, Request $request): array
+    {
+        $upcoming = $patient->appointments()
+            ->with(['patient', 'doctor:id,name', 'canceller:id,name'])
+            ->where('status', AppointmentStatus::Scheduled)
+            ->where('start_time', '>=', now()->utc()->format('Y-m-d H:i:s'))
+            ->orderBy('start_time')
+            ->get();
+
+        app(AuditLogger::class)->record(AuditEvent::AppointmentListed, auditable: $patient, metadata: [
+            'context' => 'self',
+            'results' => $upcoming->count(),
+        ]);
+
+        return $upcoming
+            ->map(fn (Appointment $appointment) => (new AppointmentResource($appointment))->resolve($request))
+            ->all();
     }
 }

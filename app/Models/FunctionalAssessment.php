@@ -88,6 +88,10 @@ class FunctionalAssessment extends Model
             if ($assessment->kind === AssessmentKind::AtCenter && $assessment->recorded_via !== self::VIA_CLINIC) {
                 throw new LogicException('At-center tests are only recorded in the clinic.');
             }
+
+            if ($assessment->recorded_via === self::VIA_PORTAL && array_diff(array_keys($assessment->measurements), array_keys(AssessmentKind::patientFields())) !== []) {
+                throw new LogicException('Patients cannot record scores or clinic-only values.');
+            }
         });
 
         static::updating(fn () => throw new LogicException('Assessments cannot be changed. Record a new entry instead.'));

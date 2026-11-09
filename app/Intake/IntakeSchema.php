@@ -179,7 +179,7 @@ final class IntakeSchema
             ],
             self::CLINICAL_SECTION => [
                 'title' => 'Functional assessment and scoring',
-                'description' => 'Clinician only. Measurements are also added to the patient\'s measurement history.',
+                'description' => 'Clinician only. Everything entered here is also added to the patient\'s measurement history.',
                 'shape' => 'fields',
                 'fields' => [
                     self::field('height_cm', 'Height (cm)', 'number', min: 50, max: 250, step: 0.1),
@@ -187,6 +187,8 @@ final class IntakeSchema
                     self::field('waist_cm', 'Waist circumference (cm)', 'number', min: 30, max: 250, step: 0.1),
                     self::field('systolic_bp', 'Blood pressure, systolic (mmHg)', 'number', min: 60, max: 260),
                     self::field('diastolic_bp', 'Blood pressure, diastolic (mmHg)', 'number', min: 30, max: 160),
+                    self::field('grip_left_kg', 'Grip strength, left hand (kg)', 'number', min: 0, max: 100, step: 0.1),
+                    self::field('grip_right_kg', 'Grip strength, right hand (kg)', 'number', min: 0, max: 100, step: 0.1),
                     self::field('chair_stand_reps', '30-second chair stand (repetitions)', 'number', min: 0, max: 60),
                     self::field('walk_6min_m', '6-minute walk distance (m)', 'number', min: 0, max: 1000),
                     self::field('metabolic_score', 'Metabolic score', 'number', min: 0, max: 100),

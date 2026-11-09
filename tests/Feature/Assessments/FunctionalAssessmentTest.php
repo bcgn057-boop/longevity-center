@@ -7,8 +7,8 @@ use App\Exceptions\MedicalRecordRetentionException;
 use App\Models\AuditLog;
 use App\Models\FunctionalAssessment;
 use App\Models\Patient;
+use App\Models\PatientIntakeForm;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
@@ -18,109 +18,98 @@ beforeEach(function () {
     $this->doctor = userWithRole(UserRole::Doctor);
 });
 
-/**
- * @param  array<string, mixed>  $overrides
- * @return array<string, mixed>
- */
-function atHome(array $overrides = []): array
-{
-    return ['kind' => 'at_home', 'measured_on' => '2026-10-15', 'height_cm' => '172.4', 'weight_kg' => '70.25', 'waist_cm' => '84', 'systolic_bp' => '128', 'diastolic_bp' => '82', ...$overrides];
-}
-
-/**
- * @param  array<string, mixed>  $overrides
- * @return array<string, mixed>
- */
-function atCenter(array $overrides = []): array
-{
-    return ['kind' => 'at_center', 'measured_on' => '2026-10-16', 'grip_left_kg' => '31.5', 'grip_right_kg' => '34', 'chair_stand_reps' => '15', 'walk_6min_m' => '540', ...$overrides];
-}
-
 describe('patients', function () {
-    test('record their own at-home measurements, stored encrypted', function () {
+    test('see their functional assessment history, read-only and without who recorded it', function () {
+        FunctionalAssessment::factory()->for($this->patient)->create(['measured_on' => '2026-10-10']);
+        FunctionalAssessment::factory()->for($this->patient)->functional()->create(['measured_on' => '2026-10-12', 'recorded_by' => $this->doctor->id]);
+
         $this->actingAs($this->account)
-            ->post(route('my-measurements.store'), atHome(['notes' => 'After a run']))
+            ->get(route('my-measurements.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('assessments/Mine')
+                ->missing('forms')
+                ->has('history', 2)
+                ->where('history.0.kind', 'functional')
+                ->where('history.0.recorded_by', null)
+                ->where('latest', fn ($latest) => collect($latest)->pluck('field')->contains('grip_left_kg') && collect($latest)->pluck('field')->contains('bmi')));
+
+        expect(auditEntries(AuditEvent::AssessmentsViewed)->sole()->metadata)->toBe(['context' => 'self', 'results' => 2]);
+    });
+
+    test('record their own measurements, grip strength included, stored encrypted', function () {
+        $this->actingAs($this->account)
+            ->post(route('my-measurements.store'), ['height_cm' => '172.4', 'weight_kg' => '70', 'grip_left_kg' => '28.5', 'grip_right_kg' => '31', 'notes' => 'After a run'])
             ->assertRedirect(route('my-measurements.index'))
             ->assertSessionHasNoErrors();
 
         $entry = FunctionalAssessment::sole();
 
         expect($entry)
-            ->patient_id->toBe($this->patient->id)
-            ->kind->toBe(AssessmentKind::AtHome)
+            ->kind->toBe(AssessmentKind::Functional)
             ->recorded_via->toBe('portal')
-            ->recorded_by->toBe($this->account->id)
-            ->and($entry->measurements)->toEqual(['height_cm' => 172.4, 'weight_kg' => 70.3, 'waist_cm' => 84.0, 'systolic_bp' => 128, 'diastolic_bp' => 82])
-            ->and($entry->bmi())->toBe(23.7)
+            ->and($entry->measurements)->toEqual(['height_cm' => 172.4, 'weight_kg' => 70, 'grip_left_kg' => 28.5, 'grip_right_kg' => 31.0])
             ->and(DB::table('functional_assessments')->value('measurements'))->not->toContain('172')
             ->and(DB::table('functional_assessments')->value('notes'))->not->toContain('run');
     });
 
-    test('cannot record the at-center functional tests', function () {
-        $this->actingAs($this->account)
-            ->post(route('my-measurements.store'), atCenter())
-            ->assertSessionHasErrors('kind');
-
-        $this->post(route('patients.assessments.store', $this->patient), atCenter())->assertForbidden();
+    test('cannot enter scores, and implausible or empty entries are rejected', function (array $input, string $field) {
+        $this->actingAs($this->account)->post(route('my-measurements.store'), $input)->assertSessionHasErrors($field);
 
         expect(FunctionalAssessment::count())->toBe(0);
+    })->with([
+        'nothing entered' => [['notes' => 'x'], 'measurements'],
+        'height in metres' => [['height_cm' => '1.72'], 'height_cm'],
+        'only one blood pressure number' => [['systolic_bp' => '120'], 'systolic_bp'],
+        'blood pressure upside down' => [['systolic_bp' => '80', 'diastolic_bp' => '120'], 'systolic_bp'],
+    ]);
+
+    test('a score sent anyway is ignored', function () {
+        $this->actingAs($this->account)->post(route('my-measurements.store'), ['weight_kg' => '70', 'risk_score' => '5']);
+
+        expect(FunctionalAssessment::sole()->measurements)->toEqual(['weight_kg' => 70]);
     });
 
-    test('see their measurements and the clinic\'s functional tests, without who recorded them', function () {
-        FunctionalAssessment::factory()->for($this->patient)->create(['measured_on' => '2026-10-10']);
-        FunctionalAssessment::factory()->for($this->patient)->atCenter()->create(['measured_on' => '2026-10-12', 'recorded_by' => $this->doctor->id]);
+    test('one save from before the forms were merged shows as a single history entry with its time', function () {
+        $at = now()->subDay();
+        FunctionalAssessment::factory()->for($this->patient)->create(['created_at' => $at, 'recorded_by' => $this->doctor->id, 'recorded_via' => 'clinic']);
+        FunctionalAssessment::factory()->for($this->patient)->atCenter()->create(['created_at' => $at, 'recorded_by' => $this->doctor->id]);
 
-        $this->actingAs($this->account)
-            ->get(route('my-measurements.index'))
+        $this->actingAs($this->doctor)
+            ->get(route('patients.assessments.show', $this->patient))
             ->assertInertia(fn (Assert $page) => $page
-                ->component('assessments/Mine')
-                ->has('forms', 1)
-                ->where('forms.0.kind', 'at_home')
-                ->has('history', 2)
-                ->where('history.0.kind', 'at_center')
-                ->where('history.0.recorded_by', null)
-                ->where('latest', fn ($latest) => collect($latest)->pluck('field')->contains('walk_6min_m') && collect($latest)->pluck('field')->contains('bmi')));
-
-        expect(auditEntries(AuditEvent::AssessmentsViewed)->sole()->metadata)->toBe(['context' => 'self', 'results' => 2]);
+                ->has('history', 1)
+                ->where('history.0.kind_label', 'Functional assessment and scoring')
+                ->where('history.0.recorded_at', $at->copy()->setTimezone(config('clinic.timezone'))->format('j M Y, H:i'))
+                ->where('history.0.bmi', 23.8)
+                ->where('history.0.values', fn ($values) => collect($values)->pluck('label')->contains('Grip strength, left hand')
+                    && collect($values)->pluck('label')->contains('Height')));
     });
 
-    test('an unlinked account sees a notice and cannot record', function () {
+    test('an unlinked account sees a notice', function () {
         $this->actingAs(userWithRole(UserRole::Patient));
 
         $this->get(route('my-measurements.index'))->assertInertia(fn (Assert $page) => $page->where('linked', false));
-        $this->post(route('my-measurements.store'), atHome())->assertNotFound();
     });
 });
 
 describe('clinicians', function () {
-    test('record both kinds from the clinical record', function (UserRole $role) {
+    test('see the history with who recorded it', function (UserRole $role) {
         $clinician = userWithRole($role);
-        $this->actingAs($clinician);
+        FunctionalAssessment::factory()->for($this->patient)->functional()->create(['recorded_by' => $clinician->id]);
 
-        $this->post(route('patients.assessments.store', $this->patient), atHome())->assertSessionHasNoErrors();
-        $this->post(route('patients.assessments.store', $this->patient), atCenter())->assertSessionHasNoErrors();
-
-        $entries = FunctionalAssessment::orderBy('id')->get();
-
-        expect($entries->pluck('kind')->all())->toBe([AssessmentKind::AtHome, AssessmentKind::AtCenter])
-            ->and($entries->pluck('recorded_via')->unique()->all())->toBe(['clinic'])
-            ->and($entries[1]->measurements)->toEqual(['grip_left_kg' => 31.5, 'grip_right_kg' => 34.0, 'chair_stand_reps' => 15, 'walk_6min_m' => 540]);
-
-        $this->get(route('patients.assessments.show', $this->patient))
+        $this->actingAs($clinician)
+            ->get(route('patients.assessments.show', $this->patient))
             ->assertInertia(fn (Assert $page) => $page
                 ->component('assessments/Patient')
-                ->has('forms', 2)
-                ->where('history.0.recorded_by', $clinician->name));
+                ->missing('forms')
+                ->where('history.0.recorded_by', $clinician->name)
+                ->where('history.0.values.0.group', 'Body measurements'));
     })->with(['doctor' => UserRole::Doctor, 'practitioner' => UserRole::Practitioner]);
 
-    test('everyone else is refused the clinical page and the functional tests', function (UserRole $role) {
+    test('everyone else is refused the clinical page', function (UserRole $role) {
         $this->actingAs(userWithRole($role));
 
         $this->get(route('patients.assessments.show', $this->patient))->assertForbidden();
-        $this->post(route('patients.assessments.store', $this->patient), atCenter())->assertForbidden();
-        $this->post(route('patients.assessments.store', $this->patient), atHome())->assertForbidden();
-
-        expect(FunctionalAssessment::count())->toBe(0);
     })->with([
         'lab staff' => UserRole::LabStaff,
         'clinic admin' => UserRole::ClinicAdmin,
@@ -128,42 +117,20 @@ describe('clinicians', function () {
         'compliance officer' => UserRole::ComplianceOfficer,
     ]);
 
-    test('recording is audited by field name, never by value', function () {
-        $this->actingAs($this->doctor)->post(route('patients.assessments.store', $this->patient), atCenter(['notes' => 'Knee pain on the walk']));
+    test('recording through the assessment is audited by field name, never by value', function () {
+        $form = PatientIntakeForm::factory()->for($this->patient)->completed()->create();
+
+        $this->actingAs($this->doctor)->put(route('intake-forms.clinical', $form), ['clinical' => [
+            'grip_left_kg' => '31.5', 'grip_right_kg' => '34', 'score_notes' => 'Knee pain on the walk',
+        ]]);
 
         expect(auditEntries(AuditEvent::AssessmentRecorded)->sole()->metadata)->toBe([
             'patient_id' => $this->patient->id,
-            'kind' => 'at_center',
+            'kind' => 'functional',
             'via' => 'clinic',
-            'fields' => ['grip_left_kg', 'grip_right_kg', 'chair_stand_reps', 'walk_6min_m'],
+            'fields' => ['grip_left_kg', 'grip_right_kg'],
         ])
-            ->and(json_encode(AuditLog::query()->toBase()->get()))->not->toContain('540')->not->toContain('Knee');
-    });
-});
-
-describe('validation', function () {
-    test('implausible or incomplete entries are rejected', function (array $overrides, string $field) {
-        $this->actingAs($this->account)
-            ->post(route('my-measurements.store'), atHome($overrides))
-            ->assertSessionHasErrors($field);
-
-        expect(FunctionalAssessment::count())->toBe(0);
-    })->with([
-        'height in metres' => [['height_cm' => '1.72'], 'height_cm'],
-        'weight too high' => [['weight_kg' => '600'], 'weight_kg'],
-        'only one blood pressure number' => [['diastolic_bp' => ''], 'systolic_bp'],
-        'blood pressure upside down' => [['systolic_bp' => '80', 'diastolic_bp' => '120'], 'systolic_bp'],
-        'nothing measured' => [['height_cm' => '', 'weight_kg' => '', 'waist_cm' => '', 'systolic_bp' => '', 'diastolic_bp' => ''], 'measurements'],
-        'a future date' => [['measured_on' => '2026-10-17'], 'measured_on'],
-        'not a number' => [['waist_cm' => 'eighty'], 'waist_cm'],
-    ]);
-
-    test('a partial entry is fine', function () {
-        $this->actingAs($this->account)
-            ->post(route('my-measurements.store'), ['kind' => 'at_home', 'measured_on' => '2026-10-16', 'weight_kg' => '71'])
-            ->assertSessionHasNoErrors();
-
-        expect(FunctionalAssessment::sole()->measurements)->toEqual(['weight_kg' => 71]);
+            ->and(json_encode(AuditLog::query()->toBase()->get()))->not->toContain('31.5')->not->toContain('Knee');
     });
 });
 
@@ -175,9 +142,9 @@ describe('records', function () {
             ->and(fn () => $entry->delete())->toThrow(MedicalRecordRetentionException::class);
     });
 
-    test('at-center tests can only be stored as recorded in the clinic', function () {
-        FunctionalAssessment::factory()->for($this->patient)->atCenter()->create(['recorded_via' => 'portal']);
-    })->throws(LogicException::class);
+    test('an entry can only hold measurements of its own kind', function () {
+        FunctionalAssessment::factory()->for($this->patient)->create(['kind' => AssessmentKind::AtHome, 'measurements' => ['grip_left_kg' => 30]]);
+    })->throws(InvalidArgumentException::class);
 
     test('the patient record links clinicians to measurements', function () {
         $this->actingAs($this->doctor)

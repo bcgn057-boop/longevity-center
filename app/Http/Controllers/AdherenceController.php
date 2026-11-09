@@ -79,7 +79,8 @@ class AdherenceController extends Controller
 
         $protocolItem->recordAdherence($validated['date'], $request->boolean('taken'), $validated['notes'] ?? null);
 
-        return to_route('my-protocols.index');
+        // Back to wherever the tick was made: the protocols page or the dashboard.
+        return back(fallback: route('my-protocols.index'));
     }
 
     private function protocols(Patient $patient, bool $readOnly): Response

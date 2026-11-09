@@ -150,6 +150,15 @@ export type LabHistory = {
         tests: string[];
         results: number;
         flagged: number;
+        details: {
+            biomarker: string;
+            value: string;
+            unit: string;
+            reference_low: string | number | null;
+            reference_high: string | number | null;
+            flag: 'low' | 'normal' | 'high' | null;
+            flag_label: string | null;
+        }[];
     }[];
     comparison: {
         // Oldest first: the most recent reports.

@@ -57,6 +57,16 @@ final class LabComparison
                     'tests' => $report->requisition?->testLabels() ?? [],
                     'results' => $results->count(),
                     'flagged' => $results->filter(fn (LabResult $result) => in_array($result->flag(), [ResultFlag::Low, ResultFlag::High], true))->count(),
+                    // Shown when the entry is opened on the timeline.
+                    'details' => $results->map(fn (LabResult $result) => [
+                        'biomarker' => $result->biomarker->name,
+                        'value' => $result->value,
+                        'unit' => $result->unit,
+                        'reference_low' => $result->reference_low,
+                        'reference_high' => $result->reference_high,
+                        'flag' => $result->flag()?->value,
+                        'flag_label' => $result->flag()?->label(),
+                    ])->values()->all(),
                 ];
             })->values()->all(),
             'comparison' => [

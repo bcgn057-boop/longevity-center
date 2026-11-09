@@ -1,21 +1,19 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
-import AssessmentFormCard from '@/components/assessments/AssessmentFormCard.vue';
+import MyMeasurementsForm from '@/components/assessments/MyMeasurementsForm.vue';
 import AssessmentSummary from '@/components/assessments/AssessmentSummary.vue';
 import { store } from '@/routes/my-measurements';
 import type {
     AssessmentEntry,
-    AssessmentForm,
     LatestMeasurement,
+    MeasurementFormGroup,
 } from '@/types';
 
 defineProps<{
     linked: boolean;
-    // Only the at-home form: functional tests are done at the clinic.
-    forms: AssessmentForm[];
+    form: MeasurementFormGroup[];
     latest: LatestMeasurement[];
     history: AssessmentEntry[];
-    today: string;
 }>();
 </script>
 
@@ -26,9 +24,9 @@ defineProps<{
         <div>
             <h1 class="text-xl font-semibold">My measurements</h1>
             <p class="text-sm text-muted-foreground">
-                Record your height, weight, waist and blood pressure at home.
-                Grip strength, chair stand and walk tests are done with your
-                clinician at the clinic and appear here afterwards.
+                Add your own measurements, including grip strength, and see
+                your full history below. Your clinician adds the scores at
+                your assessments.
             </p>
         </div>
 
@@ -41,14 +39,7 @@ defineProps<{
         </p>
 
         <template v-else>
-            <AssessmentFormCard
-                v-for="form in forms"
-                :key="form.kind"
-                :form="form"
-                :url="store().url"
-                :today="today"
-                hint="Measure in the morning if you can, before eating."
-            />
+            <MyMeasurementsForm :groups="form" :url="store().url" />
             <AssessmentSummary :latest="latest" :history="history" />
         </template>
     </div>

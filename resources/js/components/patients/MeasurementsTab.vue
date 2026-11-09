@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { Link, useForm } from '@inertiajs/vue3';
 import { Send } from '@lucide/vue';
-import AssessmentFormCard from '@/components/assessments/AssessmentFormCard.vue';
 import AssessmentSummary from '@/components/assessments/AssessmentSummary.vue';
 import InputError from '@/components/InputError.vue';
 import ClinicalSection from '@/components/intake/ClinicalSection.vue';
@@ -9,24 +8,20 @@ import IntakeSummary from '@/components/intake/IntakeSummary.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { edit as editIntake } from '@/routes/intake-forms';
-import { store as storeAssessment } from '@/routes/patients/assessments';
 import {
     send as sendIntake,
     start as startIntake,
 } from '@/routes/patients/intake';
 import type {
     AssessmentEntry,
-    AssessmentForm,
     IntakeForm,
     IntakeSection,
     LatestMeasurement,
 } from '@/types';
 
 export type MeasurementsData = {
-    forms: AssessmentForm[];
     latest: LatestMeasurement[];
     history: AssessmentEntry[];
-    today: string;
     intake: {
         current: IntakeForm | null;
         previous: {
@@ -163,6 +158,7 @@ const patientSections = Object.fromEntries(
                     :form="data.intake.current"
                     :section="data.intake.schema.clinical"
                     :editable="canManageIntake"
+                    :latest="data.latest"
                 />
             </template>
 
@@ -185,20 +181,5 @@ const patientSections = Object.fromEntries(
         </section>
 
         <AssessmentSummary :latest="data.latest" :history="data.history" />
-
-        <div class="grid gap-6 lg:grid-cols-2">
-            <AssessmentFormCard
-                v-for="form in data.forms"
-                :key="form.kind"
-                :form="form"
-                :url="storeAssessment(patientId).url"
-                :today="data.today"
-                :hint="
-                    form.kind === 'at_center'
-                        ? 'Only doctors and practitioners can record these, here in the clinic.'
-                        : 'The patient can also enter these from their portal.'
-                "
-            />
-        </div>
     </div>
 </template>

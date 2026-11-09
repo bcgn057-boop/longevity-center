@@ -262,10 +262,8 @@ class PatientController extends Controller
         }
 
         return [
-            'forms' => AssessmentPresenter::forms(),
             'latest' => AssessmentPresenter::latest($assessments),
             'history' => AssessmentPresenter::history($assessments, showRecorder: true),
-            'today' => now((string) config('clinic.timezone'))->toDateString(),
             'intake' => [
                 'current' => $current ? IntakePresenter::form($current) : null,
                 'previous' => $forms->skip(1)->map(fn (PatientIntakeForm $form) => [

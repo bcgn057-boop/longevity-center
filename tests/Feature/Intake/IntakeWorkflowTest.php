@@ -232,7 +232,7 @@ describe('the clinic', function () {
             ->put(route('intake-forms.clinical', $form), ['clinical' => [
                 'height_cm' => '170', 'weight_kg' => '72.25', 'waist_cm' => '85',
                 'systolic_bp' => '124', 'diastolic_bp' => '80',
-                'chair_stand_reps' => '14', 'walk_6min_m' => '520',
+                'grip_left_kg' => '31.5', 'grip_right_kg' => '34', 'chair_stand_reps' => '14', 'walk_6min_m' => '520',
                 'metabolic_score' => '62', 'risk_score' => '30', 'score_notes' => 'Borderline metabolic',
             ]])
             ->assertSessionHasNoErrors();
@@ -241,9 +241,10 @@ describe('the clinic', function () {
 
         expect($form->fresh()->clinical)->toMatchArray(['height_cm' => 170.0, 'metabolic_score' => 62, 'score_notes' => 'Borderline metabolic'])
             ->and(IntakeSchema::derived($form->fresh()->clinical))->toBe(['bmi' => 25.0, 'waist_to_height' => 0.5])
-            ->and($assessments->pluck('kind')->all())->toBe([AssessmentKind::AtHome, AssessmentKind::AtCenter])
+            ->and($assessments->pluck('kind')->all())->toBe([AssessmentKind::Functional])
             ->and($assessments->pluck('recorded_via')->unique()->all())->toBe(['clinic'])
-            ->and(array_keys($assessments[1]->measurements))->toBe(['chair_stand_reps', 'walk_6min_m']);
+            ->and($assessments[0]->measurements)->toMatchArray(['grip_left_kg' => 31.5, 'grip_right_kg' => 34.0, 'metabolic_score' => 62, 'risk_score' => 30])
+            ->and($assessments[0]->notes)->toBe('Borderline metabolic');
     });
 
     test('blood pressure must be a pair with the systolic higher', function () {

@@ -237,3 +237,34 @@ describe('trend charts', function () {
         expect($charts)->toBe([]);
     })->with(['lab staff' => UserRole::LabStaff, 'patient' => UserRole::Patient]);
 });
+
+describe('a patient opening cards in place', function () {
+    test('only the patient\'s own dashboard offers the protocol and appointment panels, and loads their details on demand', function () {
+        $account = userWithRole(UserRole::Patient);
+        $patient = Patient::factory()->withAccount($account)->create();
+        $doctor = userWithRole(UserRole::Doctor);
+        $other = Patient::factory()->create();
+        Appointment::factory()->for($patient)->create(['doctor_id' => $doctor->id, 'start_time' => '2026-10-14 09:00:00', 'end_time' => '2026-10-14 09:30:00']);
+        Appointment::factory()->for($other)->create(['doctor_id' => $doctor->id, 'start_time' => '2026-10-15 09:00:00', 'end_time' => '2026-10-15 09:30:00']);
+
+        $page = $this->actingAs($account)->get(route('dashboard'))->assertOk()->viewData('page')['props'];
+
+        expect($page['inlinePanels'])->toBe(['protocol', 'appointments'])
+            ->and($page)->not->toHaveKeys(['protocolDetails', 'appointmentDetails']);
+
+        $this->actingAs($doctor)->get(route('dashboard'))
+            ->assertInertia(fn ($page) => $page->where('inlinePanels', []));
+
+        $this->withHeaders([
+            'X-Inertia' => 'true',
+            'X-Inertia-Version' => (string) app(App\Http\Middleware\HandleInertiaRequests::class)->version(request()),
+            'X-Inertia-Partial-Component' => 'Dashboard',
+            'X-Inertia-Partial-Data' => 'appointmentDetails',
+        ])->get(route('dashboard'))
+            ->assertOk()
+            ->assertJsonCount(1, 'props.appointmentDetails')
+            ->assertJsonPath('props.appointmentDetails.0.doctor.name', $doctor->name);
+
+        expect(auditEntries(AuditEvent::AppointmentListed)->sole()->metadata)->toBe(['context' => 'self', 'results' => 1]);
+    });
+});

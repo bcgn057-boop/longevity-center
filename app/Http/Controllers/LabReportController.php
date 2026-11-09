@@ -51,27 +51,56 @@ class LabReportController extends Controller
         // Clinicians start on their review queue; lab staff on everything.
         $status = $filters['status'] ?? ($this->isClinician($request->user()) ? LabReportStatus::PendingReview->value : 'all');
 
-        $reports = LabReport::query()
-            ->visibleTo($this->user($request))
+        $user = $this->user($request);
+        $oldestFirst = $status === LabReportStatus::PendingReview->value;
+        $scoped = fn () => LabReport::query()
+            ->visibleTo($user)
+            ->when($status !== 'all', fn (Builder $query) => $query->where('status', $status));
+
+        // Paginated by patient, so all of a patient's reports are on one page.
+        $groups = $scoped()
+            ->selectRaw('patient_id, MIN(collected_at) as oldest_at, MAX(collected_at) as newest_at')
+            ->groupBy('patient_id')
+            ->when(
+                $oldestFirst,
+                fn (Builder $query) => $query->orderBy('oldest_at'),
+                fn (Builder $query) => $query->orderByDesc('newest_at'),
+            )
+            ->orderBy('patient_id')
+            ->paginate(15)
+            ->withQueryString();
+
+        $reports = $scoped()
             ->with(['patient:id,first_name,last_name,medical_record_number,deleted_at', 'enteredBy:id,name', 'labPartner:id,name'])
             ->withCount(['results' => fn (Builder $query) => $query->whereDoesntHave('successor')])
-            ->when($status !== 'all', fn (Builder $query) => $query->where('status', $status))
-            ->when(
-                $status === LabReportStatus::PendingReview->value,
-                fn (Builder $query) => $query->orderBy('collected_at'),
-                fn (Builder $query) => $query->orderByDesc('collected_at'),
-            )
-            ->paginate(25)
-            ->withQueryString();
+            ->whereIn('patient_id', $groups->pluck('patient_id'))
+            ->orderBy('collected_at', $oldestFirst ? 'asc' : 'desc')
+            ->get()
+            ->groupBy('patient_id');
+
+        $totalReports = $scoped()->count();
 
         $this->audit->record(AuditEvent::LabReportListed, metadata: [
             'status' => $status,
-            'page' => $reports->currentPage(),
-            'results' => $reports->total(),
+            'page' => $groups->currentPage(),
+            'results' => $totalReports,
         ]);
 
         return Inertia::render('labs/Index', [
-            'reports' => $reports->through(fn (LabReport $report) => LabPresenter::summary($report)),
+            'patients' => $groups->through(function (LabReport $group) use ($reports) {
+                $patientReports = $reports->get($group->patient_id, collect());
+                $patient = $patientReports->first()?->patient;
+
+                return [
+                    'patient' => [
+                        'id' => $group->patient_id,
+                        'full_name' => $patient?->full_name,
+                        'medical_record_number' => $patient?->medical_record_number,
+                    ],
+                    'reports' => $patientReports->map(fn (LabReport $report) => LabPresenter::summary($report))->values()->all(),
+                ];
+            }),
+            'total_reports' => $totalReports,
             'filters' => ['status' => $status],
             'statuses' => array_map(
                 fn (LabReportStatus $status) => ['value' => $status->value, 'label' => $status->label()],

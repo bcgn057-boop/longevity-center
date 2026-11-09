@@ -188,9 +188,11 @@ const footerNavItems: NavItem[] = [
         <SidebarHeader>
             <SidebarMenu>
                 <SidebarMenuItem>
-                    <SidebarMenuButton size="lg" as-child>
+                    <SidebarMenuButton size="lg" class="h-auto" as-child>
                         <Link :href="dashboard()">
-                            <AppLogo />
+                            <AppLogo
+                                class="size-16 group-data-[collapsible=icon]:size-8"
+                            />
                         </Link>
                     </SidebarMenuButton>
                 </SidebarMenuItem>

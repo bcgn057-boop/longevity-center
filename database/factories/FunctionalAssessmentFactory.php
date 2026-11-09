@@ -26,6 +26,15 @@ class FunctionalAssessmentFactory extends Factory
         ];
     }
 
+    public function functional(): static
+    {
+        return $this->state(fn () => [
+            'kind' => AssessmentKind::Functional,
+            'measurements' => ['height_cm' => 172.0, 'weight_kg' => 70.5, 'grip_left_kg' => 32.0, 'grip_right_kg' => 35.5, 'metabolic_score' => 62],
+            'recorded_via' => FunctionalAssessment::VIA_CLINIC,
+        ]);
+    }
+
     public function atCenter(): static
     {
         return $this->state(fn () => [

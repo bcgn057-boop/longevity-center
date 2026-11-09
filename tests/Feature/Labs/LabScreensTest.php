@@ -242,14 +242,14 @@ describe('reviewing', function () {
             ->get(route('labs.index'))
             ->assertInertia(fn (Assert $page) => $page
                 ->where('filters.status', 'pending_review')
-                ->has('reports.data', 2)
-                ->where('reports.data.0.id', $older->id)
-                ->where('reports.data.1.id', $newer->id));
+                ->has('patients.data', 2)
+                ->where('patients.data.0.reports.0.id', $older->id)
+                ->where('patients.data.1.reports.0.id', $newer->id));
 
         $this->actingAs($this->labStaff)
             ->get(route('labs.index'))
             // Only their own lab's reports: the clinic lab's released one is not theirs.
-            ->assertInertia(fn (Assert $page) => $page->where('filters.status', 'all')->has('reports.data', 2));
+            ->assertInertia(fn (Assert $page) => $page->where('filters.status', 'all')->where('total_reports', 2));
     });
 
     test('the list never includes values', function () {
@@ -369,4 +369,21 @@ describe('auditing', function () {
 
         $this->artisan('audit:verify')->assertSuccessful();
     });
+});
+
+test('the list groups every report of a patient together', function () {
+    $paul = Patient::factory()->create();
+    $other = Patient::factory()->create();
+    $first = LabReport::factory()->for($paul)->create(['collected_at' => now()->subDays(3)]);
+    $second = LabReport::factory()->for($other)->create(['collected_at' => now()->subDays(2)]);
+    $third = LabReport::factory()->for($paul)->create(['collected_at' => now()->subDay()]);
+
+    $this->actingAs($this->doctor)
+        ->get(route('labs.index', ['status' => 'all']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('patients.data', 2)
+            ->where('patients.data.0.patient.id', $paul->id)
+            ->where('patients.data.0.reports', fn ($reports) => collect($reports)->pluck('id')->all() === [$third->id, $first->id])
+            ->where('patients.data.1.patient.id', $other->id)
+            ->where('total_reports', 3));
 });

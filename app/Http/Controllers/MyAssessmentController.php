@@ -3,31 +3,30 @@
 namespace App\Http\Controllers;
 
 use App\Assessments\AssessmentPresenter;
-use App\Enums\AssessmentKind;
 use App\Enums\AuditEvent;
-use App\Http\Requests\Assessments\RecordAssessmentRequest;
+use App\Enums\AssessmentKind;
+use App\Http\Requests\Assessments\RecordMyMeasurementsRequest;
 use App\Models\FunctionalAssessment;
 use App\Models\Patient;
 use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * A patient's own measurements. They record at-home measurements; the
- * at-center functional tests are shown but only clinicians record them.
+ * A patient's own measurements: the self-measured fields of the functional
+ * assessment, which they can record, and the full history. The scores are
+ * recorded by their clinician.
  */
 class MyAssessmentController extends Controller
 {
     public function index(Request $request, AuditLogger $audit): Response
     {
         $patient = $request->user()?->patient;
-        $forms = array_values(array_filter(AssessmentPresenter::forms(), fn (array $form) => $form['kind'] === AssessmentKind::AtHome->value));
 
         if (! $patient instanceof Patient) {
-            return Inertia::render('assessments/Mine', ['linked' => false, 'forms' => $forms, 'latest' => [], 'history' => [], 'today' => now((string) config('clinic.timezone'))->toDateString()]);
+            return Inertia::render('assessments/Mine', ['linked' => false, 'form' => AssessmentPresenter::patientForm(), 'latest' => [], 'history' => []]);
         }
 
         $assessments = $patient->assessments()->get();
@@ -36,25 +35,20 @@ class MyAssessmentController extends Controller
 
         return Inertia::render('assessments/Mine', [
             'linked' => true,
-            'forms' => $forms,
+            'form' => AssessmentPresenter::patientForm(),
             'latest' => AssessmentPresenter::latest($assessments),
             'history' => AssessmentPresenter::history($assessments, showRecorder: false),
-            'today' => now((string) config('clinic.timezone'))->toDateString(),
         ]);
     }
 
-    public function store(RecordAssessmentRequest $request): RedirectResponse
+    public function store(RecordMyMeasurementsRequest $request): RedirectResponse
     {
         $patient = $request->user()?->patient;
         abort_unless($patient instanceof Patient, 404);
 
-        if ($request->kind() !== AssessmentKind::AtHome) {
-            throw ValidationException::withMessages(['kind' => 'Functional tests are recorded by your clinician at the clinic.']);
-        }
-
         $assessment = new FunctionalAssessment([
-            'kind' => AssessmentKind::AtHome,
-            'measured_on' => $request->measuredOn(),
+            'kind' => AssessmentKind::Functional,
+            'measured_on' => now((string) config('clinic.timezone'))->toDateString(),
             'measurements' => $request->measurements(),
             'notes' => filled($request->validated('notes')) ? trim((string) $request->validated('notes')) : null,
         ]);

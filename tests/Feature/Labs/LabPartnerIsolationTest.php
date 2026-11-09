@@ -39,9 +39,9 @@ describe('reports', function () {
         $this->actingAs($this->strandUser)
             ->get(route('labs.index', ['status' => 'all']))
             ->assertInertia(fn (Assert $page) => $page
-                ->has('reports.data', 1)
-                ->where('reports.data.0.id', $this->strandReport->id)
-                ->where('reports.data.0.source', 'Strand Life Sciences'));
+                ->has('patients.data.0.reports', 1)
+                ->where('patients.data.0.reports.0.id', $this->strandReport->id)
+                ->where('patients.data.0.reports.0.source', 'Strand Life Sciences'));
     });
 
     test('another lab\'s report, or the clinic\'s own, cannot be opened or changed', function (string $which) {
@@ -60,7 +60,7 @@ describe('reports', function () {
     test('clinicians see every lab\'s reports', function () {
         $this->actingAs($this->doctor)
             ->get(route('labs.index', ['status' => 'all']))
-            ->assertInertia(fn (Assert $page) => $page->has('reports.data', 3));
+            ->assertInertia(fn (Assert $page) => $page->has('patients.data', 1)->has('patients.data.0.reports', 3));
     });
 
     test('a lab user without a partner sees nothing at all', function () {

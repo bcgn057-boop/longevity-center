@@ -115,24 +115,22 @@ class IntakeForms
         DB::transaction(function () use ($form, $clinical, $by) {
             $form->forceFill([IntakeSchema::CLINICAL_SECTION => $clinical ?: null])->save();
 
-            foreach (AssessmentKind::cases() as $kind) {
-                $measurements = array_intersect_key($clinical, $kind->fields());
+            $measurements = array_intersect_key($clinical, AssessmentKind::Functional->fields());
 
-                if ($measurements === []) {
-                    continue;
-                }
-
-                $assessment = new FunctionalAssessment([
-                    'kind' => $kind,
-                    'measured_on' => now((string) config('clinic.timezone'))->toDateString(),
-                    'measurements' => $measurements,
-                    'notes' => 'From the intake assessment.',
-                ]);
-                $assessment->patient_id = $form->patient_id;
-                $assessment->recorded_by = $by->id;
-                $assessment->recorded_via = FunctionalAssessment::VIA_CLINIC;
-                $assessment->save();
+            if ($measurements === []) {
+                return;
             }
+
+            $assessment = new FunctionalAssessment([
+                'kind' => AssessmentKind::Functional,
+                'measured_on' => now((string) config('clinic.timezone'))->toDateString(),
+                'measurements' => $measurements,
+                'notes' => $clinical['score_notes'] ?? null,
+            ]);
+            $assessment->patient_id = $form->patient_id;
+            $assessment->recorded_by = $by->id;
+            $assessment->recorded_via = FunctionalAssessment::VIA_CLINIC;
+            $assessment->save();
         });
     }
 
