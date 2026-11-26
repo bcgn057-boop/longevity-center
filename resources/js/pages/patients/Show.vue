@@ -5,8 +5,10 @@ import InputError from '@/components/InputError.vue';
 import ConsentCard from '@/components/ConsentCard.vue';
 import LabRequisitions from '@/components/labs/LabRequisitions.vue';
 import CareReminders from '@/components/patients/CareReminders.vue';
-import MeasurementsTab from '@/components/patients/MeasurementsTab.vue';
-import type { MeasurementsData } from '@/components/patients/MeasurementsTab.vue';
+import AssessmentTab from '@/components/patients/AssessmentTab.vue';
+import GoalsTab from '@/components/patients/GoalsTab.vue';
+import IntakeTab from '@/components/patients/IntakeTab.vue';
+import type { IntakeTabData } from '@/components/patients/IntakeTab.vue';
 import PatientDetails from '@/components/patients/PatientDetails.vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -55,7 +57,9 @@ const props = defineProps<{
     labPartners: LabPartnerOption[];
     tab: string;
     // Null without access; absent until the tab is first opened.
-    measurements?: MeasurementsData | null;
+    intake?: IntakeTabData | null;
+    // Null unless the viewer may manage the patient's goals.
+    goals: string | null;
     can: {
         update: boolean;
         archive: boolean;
@@ -103,6 +107,21 @@ const tabs = computed(() =>
     [
         { key: 'overview', label: 'Overview', shown: true },
         {
+            key: 'intake',
+            label: 'Intake form',
+            shown: props.can.viewAssessments,
+        },
+        {
+            key: 'assessment',
+            label: 'Assessments',
+            shown: props.can.viewAssessments,
+        },
+        {
+            key: 'goals',
+            label: 'Goals',
+            shown: props.goals !== null,
+        },
+        {
             key: 'care-reminders',
             label: 'Care reminders',
             shown:
@@ -123,11 +142,6 @@ const tabs = computed(() =>
             label: 'Order tests',
             shown: props.can.orderLabTests,
         },
-        {
-            key: 'measurements',
-            label: 'Measurements & functional tests',
-            shown: props.can.viewAssessments,
-        },
     ].filter((tab) => tab.shown),
 );
 
@@ -135,13 +149,16 @@ const active = ref(
     tabs.value.some((tab) => tab.key === props.tab) ? props.tab : 'overview',
 );
 
-// Measurements load (and are audited) the first time the tab opens; the
-// other tabs switch in the browser. The URL keeps the tab for sharing.
+// The intake tab loads (and is audited) the first time it opens; the other
+// tabs switch in the browser. The URL keeps the tab for sharing.
 function selectTab(key: string): void {
     active.value = key;
 
-    if (key === 'measurements' && props.measurements === undefined) {
-        router.reload({ only: ['measurements'], data: { tab: key } });
+    if (
+        (key === 'intake' || key === 'assessment') &&
+        props.intake === undefined
+    ) {
+        router.reload({ only: ['intake'], data: { tab: key } });
 
         return;
     }
@@ -405,18 +422,39 @@ function selectTab(key: string): void {
 
         <div
             v-if="can.viewAssessments"
-            v-show="active === 'measurements'"
-            id="panel-measurements"
+            v-show="active === 'intake'"
+            id="panel-intake"
             role="tabpanel"
-            aria-labelledby="tab-measurements"
+            aria-labelledby="tab-intake"
         >
-            <MeasurementsTab
-                v-if="measurements"
-                :patient-id="patient.id"
-                :data="measurements"
+            <IntakeTab
+                v-if="intake"
+                :patient="patient"
+                :data="intake"
                 :can-manage-intake="can.manageIntake"
             />
             <p v-else class="text-sm text-muted-foreground">Loading…</p>
+        </div>
+
+        <div
+            v-if="can.viewAssessments"
+            v-show="active === 'assessment'"
+            id="panel-assessment"
+            role="tabpanel"
+            aria-labelledby="tab-assessment"
+        >
+            <AssessmentTab v-if="intake" :data="intake" :can-manage="can.manageIntake" />
+            <p v-else class="text-sm text-muted-foreground">Loading…</p>
+        </div>
+
+        <div
+            v-if="goals !== null"
+            v-show="active === 'goals'"
+            id="panel-goals"
+            role="tabpanel"
+            aria-labelledby="tab-goals"
+        >
+            <GoalsTab :patient-id="patient.id" :goals="goals" />
         </div>
 
         <div v-show="active === 'overview'" class="space-y-8">

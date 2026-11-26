@@ -3,17 +3,16 @@
 use App\Http\Controllers\AdherenceController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AppointmentController;
-use App\Http\Controllers\AssessmentController;
 use App\Http\Controllers\CareReminderController;
 use App\Http\Controllers\Compliance\AnalyticsController;
 use App\Http\Controllers\Compliance\AuditLogController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\GoalsController;
 use App\Http\Controllers\IntakeController;
 use App\Http\Controllers\LabHistoryController;
 use App\Http\Controllers\LabReportController;
 use App\Http\Controllers\LabRequisitionController;
 use App\Http\Controllers\MyAppointmentController;
-use App\Http\Controllers\MyAssessmentController;
 use App\Http\Controllers\MyIntakeController;
 use App\Http\Controllers\MyLabResultsController;
 use App\Http\Controllers\MyProfileController;
@@ -24,7 +23,6 @@ use App\Http\Controllers\PatientController;
 use App\Http\Controllers\PrescriptionController;
 use App\Http\Controllers\Settings\NotificationSettingsController;
 use App\Models\Appointment;
-use App\Models\FunctionalAssessment;
 use App\Models\LabReport;
 use App\Models\LabRequisition;
 use App\Models\Patient;
@@ -219,9 +217,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::put('intake-forms/{intakeForm}/clinical', [IntakeController::class, 'clinical'])
             ->can('manageIntake', PatientIntakeForm::class)
             ->name('intake-forms.clinical');
-        Route::get('patients/{patient}/assessments', [AssessmentController::class, 'show'])
-            ->can('viewAssessments', FunctionalAssessment::class)
-            ->name('patients.assessments.show');
+        Route::put('patients/{patient}/goals', [GoalsController::class, 'update'])
+            ->can('manageIntake', PatientIntakeForm::class)
+            ->name('patients.goals.update');
         Route::get('patients/{patient}/lab-history', LabHistoryController::class)
             ->can('viewLabReports', LabReport::class)
             ->name('patients.lab-history');
@@ -267,16 +265,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->name('my-results.attachment');
 
         Route::get('my-protocols', [AdherenceController::class, 'index'])->name('my-protocols.index');
-        Route::get('my-measurements', [MyAssessmentController::class, 'index'])->name('my-measurements.index');
         // The emailed link: signing in first is required, as for every portal page.
         Route::get('intake/{token}', [MyIntakeController::class, 'open'])
             ->where('token', '[A-Za-z0-9]{48}')
             ->name('intake.open');
         Route::get('my-health-questionnaire', [MyIntakeController::class, 'index'])->name('my-intake.index');
+        Route::post('my-health-questionnaire', [MyIntakeController::class, 'start'])->name('my-intake.start');
         Route::get('my-health-questionnaire/{form}', [MyIntakeController::class, 'show'])->whereNumber('form')->name('my-intake.show');
         Route::put('my-health-questionnaire/{form}', [MyIntakeController::class, 'update'])->whereNumber('form')->name('my-intake.update');
         Route::post('my-health-questionnaire/{form}/submit', [MyIntakeController::class, 'submit'])->whereNumber('form')->name('my-intake.submit');
-        Route::post('my-measurements', [MyAssessmentController::class, 'store'])->name('my-measurements.store');
         Route::put('my-protocols/items/{item}/adherence', [AdherenceController::class, 'update'])
             ->whereNumber('item')
             ->name('my-protocols.adherence.update');

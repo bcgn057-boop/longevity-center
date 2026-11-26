@@ -7,7 +7,7 @@ use App\Models\PatientIntakeForm;
 /**
  * An intake form for the page: its status and dates, the answers by
  * section, and (for clinicians and the patient) the clinician's section
- * with BMI and waist-to-height ratio worked out.
+ * with BMI, waist-to-height ratio and the history flags worked out.
  */
 final class IntakePresenter
 {
@@ -33,7 +33,7 @@ final class IntakePresenter
                 array_map(fn (string $section) => $form->{$section} ?? (object) [], IntakeSchema::PATIENT_SECTIONS),
             ),
             'clinical' => $form->clinical ?? (object) [],
-            'derived' => IntakeSchema::derived($form->clinical),
+            'derived' => IntakeSchema::derived($form->functional, $form->family_history, $form->conditions),
         ];
     }
 

@@ -17,7 +17,7 @@ use Illuminate\Support\Carbon;
 
 /**
  * A patient's intake questionnaire: the patient's answers by section, plus
- * the clinician's functional assessment and scores. Every section is
+ * the functional assessment (patient or clinic) and the clinician's scoring. Every section is
  * encrypted. Forms are never deleted.
  *
  * @property int $id
@@ -30,10 +30,12 @@ use Illuminate\Support\Carbon;
  * @property array<string, mixed>|null $conditions
  * @property array<string, mixed>|null $surgeries
  * @property array<int, array<string, mixed>>|null $medications
+ * @property array<string, mixed>|null $substances
  * @property array<string, mixed>|null $lifestyle
  * @property array<string, mixed>|null $family_history
  * @property array<string, mixed>|null $vaccinations
  * @property array<string, mixed>|null $womens_health
+ * @property array<string, mixed>|null $functional
  * @property array<string, mixed>|null $clinical
  * @property Carbon|null $sent_at
  * @property Carbon|null $submitted_at
@@ -44,7 +46,7 @@ use Illuminate\Support\Carbon;
  * @property-read User|null $doctor
  */
 #[ObservedBy(PatientIntakeFormObserver::class)]
-#[Hidden(['token_hash', 'demographics', 'conditions', 'surgeries', 'medications', 'lifestyle', 'family_history', 'vaccinations', 'womens_health', 'clinical'])]
+#[Hidden(['token_hash', 'demographics', 'conditions', 'surgeries', 'medications', 'substances', 'lifestyle', 'family_history', 'vaccinations', 'womens_health', 'functional', 'clinical'])]
 class PatientIntakeForm extends Model
 {
     /** @use HasFactory<PatientIntakeFormFactory> */

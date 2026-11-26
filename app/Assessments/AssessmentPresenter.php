@@ -108,20 +108,4 @@ final class AssessmentPresenter
             return $row;
         }, $rows));
     }
-
-    /**
-     * What the patient can fill in, grouped for the form.
-     *
-     * @return array<int, array{group: string, fields: array<int, array<string, mixed>>}>
-     */
-    public static function patientForm(): array
-    {
-        $groups = [];
-
-        foreach (AssessmentKind::patientFields() as $field => $spec) {
-            $groups[$spec['group']][] = ['field' => $field, ...$spec];
-        }
-
-        return array_map(fn (string $group, array $fields) => ['group' => $group, 'fields' => $fields], array_keys($groups), $groups);
-    }
 }

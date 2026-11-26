@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { Badge } from '@/components/ui/badge';
-import type { AssessmentEntry, LatestMeasurement } from '@/types';
+import type { AssessmentEntry } from '@/types';
 
 const props = defineProps<{
-    latest: LatestMeasurement[];
     history: AssessmentEntry[];
 }>();
 
@@ -22,20 +21,6 @@ function byGroup<T extends { group: string }>(items: T[]): [string, T[]][] {
     );
 }
 
-// A colour per group, so the latest values read at a glance.
-const groupTone: Record<string, string> = {
-    'Body measurements': 'bg-accent-blue-soft text-accent-blue-ink',
-    'Strength and mobility': 'bg-accent-lime-soft text-accent-lime-ink',
-    Scores: 'bg-accent-pink-soft text-accent-pink-ink',
-};
-const groupDot: Record<string, string> = {
-    'Body measurements': 'bg-accent-blue',
-    'Strength and mobility': 'bg-accent-lime',
-    Scores: 'bg-accent-pink',
-};
-
-const latestGroups = computed(() => byGroup(props.latest));
-
 // Entries arrive newest first; keep that order, grouped under their year.
 const historyYears = computed(() => {
     const years = new Map<string, AssessmentEntry[]>();
@@ -50,45 +35,6 @@ const historyYears = computed(() => {
 
 <template>
     <div class="space-y-8">
-        <section class="space-y-4">
-            <h2 class="text-base font-medium">Latest values</h2>
-            <p v-if="latest.length === 0" class="text-sm text-muted-foreground">
-                Nothing recorded yet.
-            </p>
-            <div v-for="[group, items] in latestGroups" :key="group">
-                <h3
-                    class="mb-2 flex items-center gap-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase"
-                >
-                    <span
-                        class="size-2 rounded-pill"
-                        :class="groupDot[group]"
-                    />
-                    {{ group }}
-                </h3>
-                <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                    <div
-                        v-for="item in items"
-                        :key="item.field"
-                        class="rounded-card p-3 shadow-soft"
-                        :class="groupTone[group]"
-                    >
-                        <div class="text-xs opacity-70">
-                            {{ item.label }}
-                        </div>
-                        <div class="text-2xl font-semibold tabular-nums">
-                            {{ item.value }}
-                            <span class="text-sm font-normal opacity-70">{{
-                                item.unit
-                            }}</span>
-                        </div>
-                        <div class="text-xs opacity-70">
-                            {{ item.date }}
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </section>
-
         <section v-if="history.length" class="space-y-4">
             <h2 class="text-base font-medium">History</h2>
 

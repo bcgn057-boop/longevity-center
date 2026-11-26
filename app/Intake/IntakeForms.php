@@ -16,9 +16,9 @@ use LogicException;
 
 /**
  * The intake workflow: a clinician sends the form (or starts it at the
- * clinic), the patient answers and submits it, and the clinician adds the
- * functional assessment and scores, whose measurements also go into the
- * patient's measurement history.
+ * clinic) or the patient starts it themselves, the patient answers and
+ * submits it, and the clinician adds the scoring. Functional measurements
+ * and scores also go into the patient's measurement history.
  */
 class IntakeForms
 {
@@ -63,6 +63,26 @@ class IntakeForms
     }
 
     /**
+     * A form the patient opens themselves, with no emailed link. They can
+     * save and submit it from the portal like one a clinician sent.
+     */
+    public function startForSelf(Patient $patient): PatientIntakeForm
+    {
+        $form = $patient->intakeForms()->open()->first();
+
+        if ($form instanceof PatientIntakeForm) {
+            return $form;
+        }
+
+        $form = new PatientIntakeForm;
+        $form->patient_id = $patient->id;
+        $form->status = IntakeStatus::SentToPatient;
+        $form->save();
+
+        return $form;
+    }
+
+    /**
      * Save answers to the patient sections given. Unknown fields are dropped.
      *
      * @param  array<string, mixed>  $answers
@@ -80,6 +100,8 @@ class IntakeForms
                 $changes[$section] = IntakeSchema::clean($section, $answers[$section]) ?: null;
             }
         }
+
+        $this->assertBloodPressure($changes['functional'] ?? null);
 
         $form->forceFill($changes)->save();
     }
@@ -100,38 +122,74 @@ class IntakeForms
             'token_hash' => null,
             'token_expires_at' => null,
         ])->save();
+
+        $this->recordHistory($form, $by->id === $form->patient->user_id ? FunctionalAssessment::VIA_PORTAL : FunctionalAssessment::VIA_CLINIC, $by);
     }
 
     /**
-     * Save the clinician's functional assessment and scores, and add the
-     * measurements to the patient's measurement history.
+     * Save the clinician's functional assessment (corrections to what the
+     * patient entered, or measurements taken at the clinic) and scoring, and
+     * add the measurements to the patient's measurement history.
      *
-     * @param  array<string, mixed>  $answer
+     * @param  array<string, mixed>  $functional
+     * @param  array<string, mixed>  $scoring
      */
-    public function saveClinical(PatientIntakeForm $form, array $answer, User $by): void
+    public function saveClinical(PatientIntakeForm $form, array $functional, array $scoring, User $by): void
     {
-        $clinical = IntakeSchema::clean(IntakeSchema::CLINICAL_SECTION, $answer);
+        $functional = IntakeSchema::clean('functional', $functional);
+        $scoring = IntakeSchema::clean(IntakeSchema::CLINICAL_SECTION, $scoring);
+        $this->assertBloodPressure($functional);
 
-        DB::transaction(function () use ($form, $clinical, $by) {
-            $form->forceFill([IntakeSchema::CLINICAL_SECTION => $clinical ?: null])->save();
+        DB::transaction(function () use ($form, $functional, $scoring, $by) {
+            $form->forceFill([
+                'functional' => $functional ?: null,
+                IntakeSchema::CLINICAL_SECTION => $scoring ?: null,
+            ])->save();
 
-            $measurements = array_intersect_key($clinical, AssessmentKind::Functional->fields());
-
-            if ($measurements === []) {
-                return;
-            }
-
-            $assessment = new FunctionalAssessment([
-                'kind' => AssessmentKind::Functional,
-                'measured_on' => now((string) config('clinic.timezone'))->toDateString(),
-                'measurements' => $measurements,
-                'notes' => $clinical['score_notes'] ?? null,
-            ]);
-            $assessment->patient_id = $form->patient_id;
-            $assessment->recorded_by = $by->id;
-            $assessment->recorded_via = FunctionalAssessment::VIA_CLINIC;
-            $assessment->save();
+            $this->recordHistory($form, FunctionalAssessment::VIA_CLINIC, $by);
         });
+    }
+
+    /**
+     * Add the form's measurements and scores to the measurement history.
+     */
+    private function recordHistory(PatientIntakeForm $form, string $via, User $by): void
+    {
+        $values = [...($form->functional ?? []), ...($form->clinical ?? [])];
+        // A patient's own submission holds only what they can measure; the
+        // scores are the clinic's and are recorded when the clinician saves.
+        $allowed = $via === FunctionalAssessment::VIA_PORTAL ? AssessmentKind::patientFields() : AssessmentKind::Functional->fields();
+        $measurements = array_intersect_key($values, $allowed);
+
+        if ($measurements === []) {
+            return;
+        }
+
+        $assessment = new FunctionalAssessment([
+            'kind' => AssessmentKind::Functional,
+            'measured_on' => now((string) config('clinic.timezone'))->toDateString(),
+            'measurements' => $measurements,
+            'notes' => $via === FunctionalAssessment::VIA_PORTAL ? null : ($values['score_notes'] ?? null),
+        ]);
+        $assessment->patient_id = $form->patient_id;
+        $assessment->recorded_by = $by->id;
+        $assessment->recorded_via = $via;
+        $assessment->save();
+    }
+
+    /**
+     * Blood pressure is a pair, with the systolic higher.
+     *
+     * @param  array<int|string, mixed>|null  $functional
+     */
+    private function assertBloodPressure(?array $functional): void
+    {
+        $systolic = $functional['systolic_bp'] ?? null;
+        $diastolic = $functional['diastolic_bp'] ?? null;
+
+        if (filled($systolic) !== filled($diastolic) || (filled($systolic) && (float) $systolic <= (float) $diastolic)) {
+            throw ValidationException::withMessages(['functional.systolic_bp' => 'Enter both blood pressure numbers, with the systolic higher.']);
+        }
     }
 
     private function openForm(Patient $patient, User $doctor): PatientIntakeForm

@@ -28,7 +28,7 @@ class PatientIntakeFormFactory extends Factory
         return $this->state(fn () => [
             'status' => IntakeStatus::Completed,
             'submitted_at' => now(),
-            'lifestyle' => ['sleep_hours' => 7.5, 'stress' => 'moderate'],
+            'lifestyle' => ['sleep_duration' => '7_9', 'stress' => 'moderate'],
             'conditions' => ['high_blood_pressure' => ['present' => true, 'age_at_diagnosis' => 48]],
         ]);
     }

@@ -51,7 +51,7 @@ function sendIntake(): string
 function intakeAnswers(): array
 {
     return [
-        'demographics' => ['occupation' => 'Teacher', 'emergency_name' => 'Sam Lovelace', 'secret' => 'dropped'],
+        'demographics' => ['occupation' => 'Teacher', 'primary_physician' => 'Dr Hopper', 'emergency_name' => 'Sam Lovelace', 'secret' => 'dropped'],
         'conditions' => [
             'high_blood_pressure' => ['present' => true, 'age_at_diagnosis' => '48', 'medications' => 'Amlodipine'],
             'cancer' => ['present' => false],
@@ -61,9 +61,11 @@ function intakeAnswers(): array
             ['category' => 'supplement', 'name' => 'Vitamin D3', 'dose' => '2000 IU', 'frequency' => 'Daily'],
             [],
         ],
-        'lifestyle' => ['sleep_hours' => '7.5', 'stress' => 'moderate', 'diet_fibre' => 'low'],
+        'substances' => ['alcohol' => ['present' => true, 'frequency' => 'Weekends']],
+        'lifestyle' => ['sleep_duration' => '7_9', 'activity_level' => '150_plus', 'stress' => 'moderate', 'diet_fibre' => 'low'],
         'family_history' => ['alzheimers_parkinsons' => ['present' => true, 'relatives' => 'Mother']],
-        'womens_health' => ['menopausal_status' => 'peri', 'children' => '0'],
+        'womens_health' => ['menopausal_status' => 'peri', 'children' => '0', 'hysterectomy' => 'ovaries_removed'],
+        'functional' => ['height_cm' => '170', 'weight_kg' => '72.25', 'waist_cm' => '85', 'systolic_bp' => '124', 'diastolic_bp' => '80', 'chair_stand_reps' => '14'],
     ];
 }
 
@@ -145,11 +147,13 @@ describe('the patient', function () {
         $form->refresh();
 
         expect($form->status)->toBe(IntakeStatus::SentToPatient)
-            ->and($form->demographics)->toBe(['occupation' => 'Teacher', 'emergency_name' => 'Sam Lovelace'])
+            ->and($form->demographics)->toBe(['occupation' => 'Teacher', 'primary_physician' => 'Dr Hopper', 'emergency_name' => 'Sam Lovelace'])
             ->and($form->conditions)->toBe(['high_blood_pressure' => ['present' => true, 'age_at_diagnosis' => 48, 'medications' => 'Amlodipine'], 'other' => 'Migraine'])
             ->and($form->medications)->toBe([['category' => 'supplement', 'name' => 'Vitamin D3', 'dose' => '2000 IU', 'frequency' => 'Daily']])
-            ->and($form->lifestyle)->toBe(['sleep_hours' => 7.5, 'stress' => 'moderate', 'diet_fibre' => 'low'])
-            ->and($form->womens_health)->toBe(['menopausal_status' => 'peri', 'children' => 0])
+            ->and($form->substances)->toBe(['alcohol' => ['present' => true, 'frequency' => 'Weekends']])
+            ->and($form->lifestyle)->toBe(['activity_level' => '150_plus', 'sleep_duration' => '7_9', 'stress' => 'moderate', 'diet_fibre' => 'low'])
+            ->and($form->womens_health)->toBe(['menopausal_status' => 'peri', 'children' => 0, 'hysterectomy' => 'ovaries_removed'])
+            ->and($form->functional)->toEqual(['height_cm' => 170, 'weight_kg' => 72.3, 'waist_cm' => 85, 'systolic_bp' => 124, 'diastolic_bp' => 80, 'chair_stand_reps' => 14])
             ->and(json_encode(DB::table('patient_intake_forms')->get()))->not->toContain('Amlodipine')->not->toContain('Teacher');
     });
 
@@ -165,10 +169,39 @@ describe('the patient', function () {
             ->submitted_by->toBe($this->account->id)
             ->token_hash->toBeNull();
 
+        $entry = FunctionalAssessment::sole();
+        expect($entry->recorded_via)->toBe('portal')
+            ->and($entry->measurements)->toEqual(['height_cm' => 170, 'weight_kg' => 72.3, 'waist_cm' => 85, 'systolic_bp' => 124, 'diastolic_bp' => 80, 'chair_stand_reps' => 14]);
+
         $this->put(route('my-intake.update', $form->id), intakeAnswers())->assertStatus(409);
         $this->get(route('intake.open', $token))->assertRedirect(route('my-intake.index'));
         $this->get(route('my-intake.show', $form->id))
             ->assertInertia(fn (Assert $page) => $page->component('intake/Fill')->where('editable', false)->where('form.answers.lifestyle.stress', 'moderate'));
+    });
+
+    test('starts their own intake & assessment without waiting to be sent one, and only one at a time', function () {
+        $this->actingAs($this->account)->post(route('my-intake.start'))
+            ->assertRedirect(route('my-intake.show', PatientIntakeForm::sole()));
+        $this->post(route('my-intake.start'));
+
+        $form = PatientIntakeForm::sole();
+        expect($form->status)->toBe(IntakeStatus::SentToPatient)->and($form->token_hash)->toBeNull();
+
+        $this->put(route('my-intake.update', $form->id), intakeAnswers())->assertSessionHasNoErrors();
+        expect($form->fresh()->lifestyle)->toMatchArray(['stress' => 'moderate']);
+    });
+
+    test('an account that is not linked to a patient cannot start one', function () {
+        $this->actingAs(userWithRole(UserRole::Patient))->post(route('my-intake.start'))->assertNotFound();
+    });
+
+    test('a score entered by the clinic before submitting is not copied into the patient\'s own entry', function () {
+        sendIntake();
+        $form = PatientIntakeForm::sole();
+        $this->actingAs($this->doctor)->put(route('intake-forms.clinical', $form), ['clinical' => ['risk_score' => '30']]);
+        $this->actingAs($this->account)->post(route('my-intake.submit', $form->id), intakeAnswers())->assertSessionHasNoErrors();
+
+        expect(FunctionalAssessment::where('recorded_via', 'portal')->sole()->measurements)->not->toHaveKey('risk_score');
     });
 
     test('invalid answers are rejected', function (array $answers, string $field) {
@@ -179,7 +212,10 @@ describe('the patient', function () {
             ->assertSessionHasErrors($field);
     })->with([
         'unknown choice' => [['lifestyle' => ['stress' => 'extreme']], 'lifestyle.stress'],
-        'impossible sleep' => [['lifestyle' => ['sleep_hours' => '30']], 'lifestyle.sleep_hours'],
+        'unknown sleep band' => [['lifestyle' => ['sleep_duration' => '30']], 'lifestyle.sleep_duration'],
+        'impossible height' => [['functional' => ['height_cm' => '10']], 'functional.height_cm'],
+        'only one blood pressure number' => [['functional' => ['systolic_bp' => '120']], 'functional.systolic_bp'],
+        'blood pressure upside down' => [['functional' => ['systolic_bp' => '80', 'diastolic_bp' => '120']], 'functional.systolic_bp'],
         'impossible age' => [['conditions' => ['cancer' => ['age_at_diagnosis' => '200']]], 'conditions.cancer.age_at_diagnosis'],
     ]);
 
@@ -213,37 +249,46 @@ describe('the patient', function () {
 describe('the clinic', function () {
     test('fills the form in with the patient and completes it', function () {
         $this->actingAs($this->doctor)->post(route('patients.intake.start', $this->patient))
-            ->assertRedirect(route('intake-forms.edit', PatientIntakeForm::sole()));
+            ->assertRedirect(route('patients.show', ['patient' => $this->patient, 'tab' => 'intake']));
 
         $form = PatientIntakeForm::sole();
         expect($form->status)->toBe(IntakeStatus::Draft);
 
         $this->get(route('intake-forms.edit', $form))->assertInertia(fn (Assert $page) => $page->where('mode', 'clinician')->where('editable', true));
-        $this->post(route('intake-forms.complete', $form), intakeAnswers())->assertRedirect(route('patients.show', ['patient' => $this->patient, 'tab' => 'measurements']));
+        $this->post(route('intake-forms.complete', $form), intakeAnswers())->assertRedirect(route('patients.show', ['patient' => $this->patient, 'tab' => 'intake']));
 
         expect($form->fresh()->status)->toBe(IntakeStatus::Completed)
             ->and($form->fresh()->submitted_by)->toBe($this->doctor->id);
     });
 
-    test('records the functional assessment and scores, which also go into the measurement history', function () {
-        $form = PatientIntakeForm::factory()->for($this->patient)->completed()->create();
+    test('records the functional assessment and scoring, which also go into the measurement history', function () {
+        $form = PatientIntakeForm::factory()->for($this->patient)->completed()->create([
+            'family_history' => ['cancer' => ['present' => true, 'relatives' => 'Grandmother']],
+        ]);
 
         $this->actingAs($this->doctor)
-            ->put(route('intake-forms.clinical', $form), ['clinical' => [
-                'height_cm' => '170', 'weight_kg' => '72.25', 'waist_cm' => '85',
-                'systolic_bp' => '124', 'diastolic_bp' => '80',
-                'grip_left_kg' => '31.5', 'grip_right_kg' => '34', 'chair_stand_reps' => '14', 'walk_6min_m' => '520',
-                'metabolic_score' => '62', 'risk_score' => '30', 'score_notes' => 'Borderline metabolic',
-            ]])
+            ->put(route('intake-forms.clinical', $form), [
+                'functional' => [
+                    'height_cm' => '170', 'weight_kg' => '72.25', 'waist_cm' => '85',
+                    'systolic_bp' => '124', 'diastolic_bp' => '80', 'chair_stand_reps' => '14', 'walk_6min_m' => '520',
+                ],
+                'clinical' => [
+                    'hba1c' => '5.4', 'dhea_cortisol_ratio' => '0.05', 'brain_fog' => 'mild', 'lp_a_apob' => '30 / 80',
+                    'metabolic_score' => '62', 'risk_score' => '30', 'score_notes' => 'Borderline metabolic',
+                ],
+            ])
             ->assertSessionHasNoErrors();
 
         $assessments = FunctionalAssessment::orderBy('id')->get();
+        $fresh = $form->fresh();
 
-        expect($form->fresh()->clinical)->toMatchArray(['height_cm' => 170.0, 'metabolic_score' => 62, 'score_notes' => 'Borderline metabolic'])
-            ->and(IntakeSchema::derived($form->fresh()->clinical))->toBe(['bmi' => 25.0, 'waist_to_height' => 0.5])
+        expect($fresh->functional)->toMatchArray(['height_cm' => 170.0, 'chair_stand_reps' => 14])
+            ->and($fresh->clinical)->toMatchArray(['hba1c' => 5.4, 'dhea_cortisol_ratio' => 0.05, 'brain_fog' => 'mild', 'metabolic_score' => 62, 'score_notes' => 'Borderline metabolic'])
+            ->and(IntakeSchema::derived($fresh->functional, $fresh->family_history, $fresh->conditions))
+            ->toBe(['bmi' => 25.0, 'waist_to_height' => 0.5, 'family_history' => true, 'personal_history' => true])
             ->and($assessments->pluck('kind')->all())->toBe([AssessmentKind::Functional])
             ->and($assessments->pluck('recorded_via')->unique()->all())->toBe(['clinic'])
-            ->and($assessments[0]->measurements)->toMatchArray(['grip_left_kg' => 31.5, 'grip_right_kg' => 34.0, 'metabolic_score' => 62, 'risk_score' => 30])
+            ->and($assessments[0]->measurements)->toMatchArray(['walk_6min_m' => 520, 'metabolic_score' => 62, 'risk_score' => 30])
             ->and($assessments[0]->notes)->toBe('Borderline metabolic');
     });
 
@@ -251,34 +296,54 @@ describe('the clinic', function () {
         $form = PatientIntakeForm::factory()->for($this->patient)->create();
 
         $this->actingAs($this->doctor)
-            ->put(route('intake-forms.clinical', $form), ['clinical' => ['systolic_bp' => '80', 'diastolic_bp' => '90']])
-            ->assertSessionHasErrors('clinical.systolic_bp');
+            ->put(route('intake-forms.clinical', $form), ['functional' => ['systolic_bp' => '80', 'diastolic_bp' => '90']])
+            ->assertSessionHasErrors('functional.systolic_bp');
 
         expect(FunctionalAssessment::count())->toBe(0);
+    });
+
+    test('writes the patient\'s goals, which only doctors and practitioners can see or change', function () {
+        $this->actingAs($this->doctor)
+            ->put(route('patients.goals.update', $this->patient), ['goals' => "  Lose weight\nImprove cognition "])
+            ->assertRedirect(route('patients.show', ['patient' => $this->patient, 'tab' => 'goals']));
+
+        expect($this->patient->fresh()->goals)->toBe("Lose weight\nImprove cognition")
+            ->and(json_encode(DB::table('patients')->get()))->not->toContain('cognition')
+            ->and(json_encode(AuditLog::query()->toBase()->get()))->not->toContain('cognition');
+
+        $this->get(route('patients.show', ['patient' => $this->patient, 'tab' => 'goals']))
+            ->assertInertia(fn (Assert $page) => $page->where('goals', "Lose weight\nImprove cognition"));
+
+        $this->actingAs(userWithRole(UserRole::ClinicAdmin))
+            ->get(route('patients.show', $this->patient))
+            ->assertInertia(fn (Assert $page) => $page->where('goals', null));
+
+        $this->put(route('patients.goals.update', $this->patient), ['goals' => 'x'])->assertForbidden();
+        $this->actingAs($this->account)->put(route('patients.goals.update', $this->patient), ['goals' => 'x'])->assertForbidden();
     });
 });
 
 describe('the patient workspace', function () {
-    test('shows the tabs the user can use, with measurements loaded only when that tab opens', function () {
+    test('shows the tabs the user can use, with the intake tab loaded only when it opens', function () {
         PatientIntakeForm::factory()->for($this->patient)->completed()->create();
         $this->actingAs($this->doctor);
 
         $this->get(route('patients.show', $this->patient))
             ->assertInertia(fn (Assert $page) => $page
                 ->where('tab', 'overview')
-                ->missing('measurements')
+                ->missing('intake')
                 ->where('can.manageIntake', true));
 
-        $this->get(route('patients.show', ['patient' => $this->patient, 'tab' => 'measurements']))
+        $this->get(route('patients.show', ['patient' => $this->patient, 'tab' => 'intake']))
             ->assertInertia(fn (Assert $page) => $page
-                ->where('tab', 'measurements')
-                ->where('measurements.intake.current.status', 'completed')
-                ->where('measurements.intake.current.answers.lifestyle.stress', 'moderate')
-                ->has('measurements.intake.schema.clinical')
-                ->where('measurements.intake.hasPortalAccount', true));
+                ->where('tab', 'intake')
+                ->where('intake.intake.current.status', 'completed')
+                ->where('intake.intake.current.answers.lifestyle.stress', 'moderate')
+                ->has('intake.intake.schema.clinical')
+                ->where('intake.intake.hasPortalAccount', true));
     });
 
-    test('opening the measurements tab is audited on its own, without recording another record view', function () {
+    test('opening the intake tab is audited on its own, without recording another record view', function () {
         PatientIntakeForm::factory()->for($this->patient)->completed()->create();
         $this->actingAs($this->doctor);
 
@@ -286,10 +351,10 @@ describe('the patient workspace', function () {
             'X-Inertia' => 'true',
             'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request()),
             'X-Inertia-Partial-Component' => 'patients/Show',
-            'X-Inertia-Partial-Data' => 'measurements',
-        ])->get(route('patients.show', ['patient' => $this->patient, 'tab' => 'measurements']))
+            'X-Inertia-Partial-Data' => 'intake',
+        ])->get(route('patients.show', ['patient' => $this->patient, 'tab' => 'intake']))
             ->assertOk()
-            ->assertJsonPath('props.measurements.intake.current.status', 'completed')
+            ->assertJsonPath('props.intake.intake.current.status', 'completed')
             ->assertJsonMissingPath('props.patient');
 
         expect(auditEntries(AuditEvent::PatientViewed))->toHaveCount(0)
@@ -297,10 +362,10 @@ describe('the patient workspace', function () {
             ->and(auditEntries(AuditEvent::AssessmentsViewed))->toHaveCount(1);
     });
 
-    test('non-clinical staff get no measurements tab', function () {
+    test('non-clinical staff get no intake tab', function () {
         $this->actingAs(userWithRole(UserRole::ClinicAdmin))
-            ->get(route('patients.show', ['patient' => $this->patient, 'tab' => 'measurements']))
-            ->assertInertia(fn (Assert $page) => $page->where('measurements', null)->where('can.manageIntake', false));
+            ->get(route('patients.show', ['patient' => $this->patient, 'tab' => 'intake']))
+            ->assertInertia(fn (Assert $page) => $page->where('intake', null)->where('can.manageIntake', false));
     });
 
     test('the audit log never holds an answer', function () {
@@ -318,3 +383,11 @@ describe('the patient workspace', function () {
 test('intake forms are never deleted', function () {
     PatientIntakeForm::factory()->create()->delete();
 })->throws(MedicalRecordRetentionException::class);
+
+test('the assessments tab loads the same data as the intake tab', function () {
+    PatientIntakeForm::factory()->for($this->patient)->completed()->create();
+
+    $this->actingAs($this->doctor)
+        ->get(route('patients.show', ['patient' => $this->patient, 'tab' => 'assessment']))
+        ->assertInertia(fn (Assert $page) => $page->where('tab', 'assessment')->where('intake.intake.current.status', 'completed'));
+});

@@ -38,6 +38,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $address
  * @property string|null $medical_history
  * @property string|null $allergies
+ * @property string|null $goals
  * @property int|null $created_by
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -57,7 +58,7 @@ use Illuminate\Support\Carbon;
     'medical_history',
     'allergies',
 ])]
-#[Hidden(['date_of_birth', 'email', 'phone', 'address', 'medical_history', 'allergies'])]
+#[Hidden(['date_of_birth', 'email', 'phone', 'address', 'medical_history', 'allergies', 'goals'])]
 class Patient extends Model implements ReceivesReminders
 {
     /** @use HasFactory<PatientFactory> */
@@ -249,6 +250,7 @@ class Patient extends Model implements ReceivesReminders
             'address' => 'encrypted',
             'medical_history' => 'encrypted',
             'allergies' => 'encrypted',
+            'goals' => 'encrypted',
         ];
     }
 }

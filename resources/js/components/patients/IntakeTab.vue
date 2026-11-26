@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { Link, useForm } from '@inertiajs/vue3';
+import { onMounted } from 'vue';
 import { Send } from '@lucide/vue';
-import AssessmentSummary from '@/components/assessments/AssessmentSummary.vue';
 import InputError from '@/components/InputError.vue';
-import ClinicalSection from '@/components/intake/ClinicalSection.vue';
+import IntakeFormEditor from '@/components/intake/IntakeFormEditor.vue';
 import IntakeSummary from '@/components/intake/IntakeSummary.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -17,9 +17,10 @@ import type {
     IntakeForm,
     IntakeSection,
     LatestMeasurement,
+    Patient,
 } from '@/types';
 
-export type MeasurementsData = {
+export type IntakeTabData = {
     latest: LatestMeasurement[];
     history: AssessmentEntry[];
     intake: {
@@ -35,30 +36,77 @@ export type MeasurementsData = {
 };
 
 const props = defineProps<{
-    patientId: number;
-    data: MeasurementsData;
+    patient: Patient;
+    data: IntakeTabData;
     canManageIntake: boolean;
 }>();
 
+const patientId = props.patient.id;
 const sendForm = useForm({});
 const startForm = useForm({});
 
+// The questionnaire is always there to fill in: the first time a clinician
+// opens the tab for a patient with none, an empty one is started.
+onMounted(() => {
+    if (props.canManageIntake && !props.data.intake.current) {
+        startForm.post(startIntake(patientId).url, { preserveScroll: true });
+    }
+});
+
 const patientSections = Object.fromEntries(
     Object.entries(props.data.intake.schema).filter(
-        ([key]) => key !== 'clinical',
+        ([key]) => key !== 'clinical' && key !== 'functional',
     ),
 );
 </script>
 
 <template>
     <div class="space-y-8">
+        <dl
+            class="grid gap-x-6 gap-y-2 rounded-lg border p-4 text-sm sm:grid-cols-2 lg:grid-cols-4"
+        >
+            <div>
+                <dt class="text-muted-foreground">Name</dt>
+                <dd class="font-medium">{{ patient.full_name }}</dd>
+            </div>
+            <div>
+                <dt class="text-muted-foreground">Age / sex</dt>
+                <dd>{{ patient.age }} / {{ patient.sex_label }}</dd>
+            </div>
+            <div>
+                <dt class="text-muted-foreground">Primary treating physician</dt>
+                <dd>
+                    {{
+                        data.intake.current?.answers.demographics
+                            ?.primary_physician ?? '—'
+                    }}
+                </dd>
+            </div>
+            <div>
+                <dt class="text-muted-foreground">Emergency contact</dt>
+                <dd>
+                    <template v-if="patient.emergency_contacts[0]">
+                        {{ patient.emergency_contacts[0].name }} ·
+                        {{ patient.emergency_contacts[0].phone }}
+                    </template>
+                    <template v-else>
+                        {{
+                            data.intake.current?.answers.demographics
+                                ?.emergency_name ?? '—'
+                        }}
+                    </template>
+                </dd>
+            </div>
+        </dl>
+
         <section class="space-y-4">
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                    <h2 class="text-base font-medium">Health questionnaire</h2>
+                    <h2 class="text-base font-medium">Intake form</h2>
                     <p class="text-sm text-muted-foreground">
                         Medical history and lifestyle, filled in by the patient
-                        through a secure link or with you at the clinic.
+                        (through a secure link or in their portal) or with you
+                        at the clinic. Assessments are on their own tab.
                     </p>
                 </div>
                 <div v-if="canManageIntake" class="flex flex-wrap gap-2">
@@ -84,13 +132,6 @@ const patientSections = Object.fromEntries(
                                 : 'Send form to patient'
                         }}
                     </Button>
-                    <Button
-                        variant="outline"
-                        :disabled="startForm.processing"
-                        @click="startForm.post(startIntake(patientId).url)"
-                    >
-                        Fill in at the clinic
-                    </Button>
                 </div>
             </div>
             <InputError
@@ -108,7 +149,7 @@ const patientSections = Object.fromEntries(
                 v-if="!data.intake.current"
                 class="text-sm text-muted-foreground"
             >
-                No questionnaire yet.
+                {{ canManageIntake ? 'Starting the form…' : 'No questionnaire yet.' }}
             </p>
             <template v-else>
                 <div class="flex flex-wrap items-center gap-2 text-sm">
@@ -133,32 +174,22 @@ const patientSections = Object.fromEntries(
                     >
                         · submitted {{ data.intake.current.submitted_at }}
                     </span>
-                    <Button
-                        v-if="
-                            canManageIntake &&
-                            data.intake.current.status !== 'completed'
-                        "
-                        variant="link"
-                        size="sm"
-                        as-child
-                    >
-                        <Link :href="editIntake(data.intake.current.id)">
-                            Open the form
-                        </Link>
-                    </Button>
                 </div>
 
+                <IntakeFormEditor
+                    v-if="
+                        canManageIntake &&
+                        data.intake.current.status !== 'completed'
+                    "
+                    :key="data.intake.current.id"
+                    mode="clinician"
+                    :form="data.intake.current"
+                    :schema="data.intake.schema"
+                />
                 <IntakeSummary
-                    v-if="data.intake.current.status === 'completed'"
+                    v-else-if="data.intake.current.status === 'completed'"
                     :schema="patientSections"
                     :answers="data.intake.current.answers"
-                />
-                <ClinicalSection
-                    v-if="data.intake.schema.clinical"
-                    :form="data.intake.current"
-                    :section="data.intake.schema.clinical"
-                    :editable="canManageIntake"
-                    :latest="data.latest"
                 />
             </template>
 
@@ -179,7 +210,5 @@ const patientSections = Object.fromEntries(
                 </ul>
             </details>
         </section>
-
-        <AssessmentSummary :latest="data.latest" :history="data.history" />
     </div>
 </template>

@@ -62,6 +62,18 @@ class MyIntakeController extends Controller
         ]);
     }
 
+    /**
+     * The patient opens their own intake & assessment, without waiting for
+     * their clinic to send it.
+     */
+    public function start(Request $request): RedirectResponse
+    {
+        $patient = $request->user()?->patient;
+        abort_unless($patient instanceof Patient, 404);
+
+        return to_route('my-intake.show', $this->forms->startForSelf($patient));
+    }
+
     public function show(Request $request, int $form, AuditLogger $audit): Response
     {
         $intake = $this->own($request, $form);

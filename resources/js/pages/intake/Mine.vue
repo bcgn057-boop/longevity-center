@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, useForm } from '@inertiajs/vue3';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { show } from '@/routes/my-intake';
+import { show, start } from '@/routes/my-intake';
 
-defineProps<{
+const props = defineProps<{
     linked: boolean;
     forms: {
         id: number;
@@ -14,18 +14,32 @@ defineProps<{
         submitted_at: string | null;
     }[];
 }>();
+
+const startForm = useForm({});
+const hasOpenForm = () =>
+    props.forms.some((form) => form.status !== 'completed');
 </script>
 
 <template>
-    <Head title="Health questionnaire" />
+    <Head title="Intake & Assessment" />
 
     <div class="flex h-full max-w-3xl flex-1 flex-col gap-6 p-4">
         <div>
-            <h1 class="text-xl font-semibold">Health questionnaire</h1>
+            <h1 class="text-xl font-semibold">Intake & Assessment</h1>
             <p class="text-sm text-muted-foreground">
-                Your clinic sends this before your assessment. Your answers go
-                only to your care team.
+                Your medical history, lifestyle and the measurements you can
+                take yourself. Your answers go only to your care team, who add
+                your scores at your assessment.
             </p>
+        </div>
+
+        <div v-if="linked && !hasOpenForm()">
+            <Button
+                :disabled="startForm.processing"
+                @click="startForm.post(start().url)"
+            >
+                Start my intake & assessment
+            </Button>
         </div>
 
         <p
@@ -36,7 +50,7 @@ defineProps<{
             the clinic.
         </p>
         <p v-else-if="forms.length === 0" class="text-sm text-muted-foreground">
-            Your clinic hasn't sent you a questionnaire yet.
+            You haven't started yet. Use the button above, or wait for your clinic to send you the form.
         </p>
         <ul v-else class="divide-y rounded-lg border text-sm">
             <li

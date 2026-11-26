@@ -32,5 +32,10 @@ export type IntakeForm = {
     created_at: string | null;
     answers: Record<string, IntakeAnswers>;
     clinical: IntakeAnswers;
-    derived: { bmi: number | null; waist_to_height: number | null };
+    derived: {
+        bmi: number | null;
+        waist_to_height: number | null;
+        family_history: boolean;
+        personal_history: boolean;
+    };
 };

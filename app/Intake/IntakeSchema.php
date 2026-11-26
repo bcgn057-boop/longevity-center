@@ -14,8 +14,9 @@ use LogicException;
  * - "checklist": the same columns asked for each item (e.g. each condition);
  * - "rows": a repeatable table (e.g. medications), up to max_rows.
  *
- * Patients answer the patient sections. The clinical section (measurements,
- * functional tests and scores) is clinician-only.
+ * Patients answer the patient sections, including the functional assessment
+ * they can measure themselves. The clinical section (lab-based scoring) is
+ * clinician-only.
  */
 final class IntakeSchema
 {
@@ -25,12 +26,14 @@ final class IntakeSchema
      * @var array<int, string>
      */
     public const PATIENT_SECTIONS = [
-        'demographics', 'conditions', 'surgeries', 'medications', 'lifestyle', 'family_history', 'vaccinations', 'womens_health',
+        'demographics', 'conditions', 'surgeries', 'medications', 'substances', 'lifestyle', 'family_history', 'vaccinations', 'womens_health', 'functional',
     ];
 
     public const CLINICAL_SECTION = 'clinical';
 
     private const YES_NO_UNSURE = [['value' => 'yes', 'label' => 'Yes'], ['value' => 'no', 'label' => 'No'], ['value' => 'unsure', 'label' => 'Not sure']];
+
+    private const NONE_TO_SEVERE = [['value' => 'none', 'label' => 'None'], ['value' => 'mild', 'label' => 'Mild'], ['value' => 'moderate', 'label' => 'Moderate'], ['value' => 'severe', 'label' => 'Severe']];
 
     private const HIGH_MODERATE_LOW = [['value' => 'high', 'label' => 'High'], ['value' => 'moderate', 'label' => 'Moderate'], ['value' => 'low', 'label' => 'Low']];
 
@@ -48,6 +51,7 @@ final class IntakeSchema
                     self::field('ethnicity', 'Ethnicity (optional)', 'text'),
                     self::field('phone', 'Phone', 'text'),
                     self::field('address', 'Address', 'textarea'),
+                    self::field('primary_physician', 'Primary treating physician', 'text'),
                     self::field('emergency_name', 'Emergency contact name', 'text'),
                     self::field('emergency_relationship', 'Relationship to you', 'text'),
                     self::field('emergency_phone', 'Emergency contact phone', 'text'),
@@ -111,15 +115,42 @@ final class IntakeSchema
                     self::field('duration', 'For how long', 'text'),
                 ],
             ],
+            'substances' => [
+                'title' => 'Smoking, alcohol and other substances',
+                'shape' => 'checklist',
+                'items' => self::items([
+                    'smoking' => 'Smoking / nicotine use',
+                    'alcohol' => 'Alcohol',
+                    'substances' => 'Other substances',
+                ]),
+                'columns' => [
+                    self::field('present', 'Yes', 'boolean'),
+                    self::field('duration', 'For how long', 'text'),
+                    self::field('frequency', 'How often', 'text'),
+                ],
+            ],
             'lifestyle' => [
                 'title' => 'Lifestyle and habits',
                 'shape' => 'fields',
                 'fields' => [
-                    self::field('activity_minutes', 'Moderate or vigorous exercise per week (minutes)', 'number', min: 0, max: 3000),
+                    self::field('activity_level', 'Weekly physical activity', 'select', options: [
+                        ['value' => 'under_60', 'label' => 'Under 60 minutes of moderate activity'],
+                        ['value' => '60_149', 'label' => '60–149 minutes of moderate activity'],
+                        ['value' => '150_plus', 'label' => '150+ minutes of moderate activity'],
+                        ['value' => 'vigorous', 'label' => 'Primarily vigorous exercise'],
+                    ]),
                     self::field('activity_type', 'What kind of exercise', 'text'),
-                    self::field('sleep_hours', 'Usual sleep per night (hours)', 'number', min: 0, max: 24, step: 0.5),
+                    self::field('sleep_duration', 'Usual sleep per night', 'select', options: [
+                        ['value' => 'under_6', 'label' => 'Less than 6 hours'],
+                        ['value' => '6_7', 'label' => '6–7 hours'],
+                        ['value' => '7_9', 'label' => '7–9 hours'],
+                        ['value' => 'over_9', 'label' => 'More than 9 hours'],
+                    ]),
                     self::field('stress', 'Stress over the past month', 'select', options: [
                         ['value' => 'low', 'label' => 'Low'], ['value' => 'moderate', 'label' => 'Moderate'], ['value' => 'high', 'label' => 'High'],
+                    ]),
+                    self::field('diet_pattern', 'Diet pattern', 'select', options: [
+                        ['value' => 'plant', 'label' => 'Mostly plant-based'], ['value' => 'mixed', 'label' => 'Plant and meat'], ['value' => 'meat', 'label' => 'Mostly meat'],
                     ]),
                     self::field('diet_carbs', 'Carbohydrates in your diet', 'select', options: self::HIGH_MODERATE_LOW),
                     self::field('diet_protein', 'Protein in your diet', 'select', options: self::HIGH_MODERATE_LOW),
@@ -138,7 +169,9 @@ final class IntakeSchema
                     'kidney_liver_disease' => 'Kidney or liver disease',
                     'cancer' => 'Cancer',
                     'alzheimers_parkinsons' => 'Alzheimer\'s or Parkinson\'s',
-                    'premature_death' => 'Early death or heart attack (before 60)',
+                    'autoimmune' => 'Autoimmune condition',
+                    'premature_death' => 'Premature death',
+                    'premature_heart_attack' => 'Premature heart attack',
                 ]),
                 'columns' => [
                     self::field('present', 'Yes', 'boolean'),
@@ -168,7 +201,9 @@ final class IntakeSchema
                         ['value' => 'no', 'label' => 'Neither'], ['value' => 'pregnant', 'label' => 'Pregnant'], ['value' => 'breastfeeding', 'label' => 'Breastfeeding'],
                     ]),
                     self::field('children', 'Number of children', 'number', min: 0, max: 20),
-                    self::field('hysterectomy', 'Had a hysterectomy', 'boolean'),
+                    self::field('hysterectomy', 'Hysterectomy', 'select', options: [
+                        ['value' => 'yes', 'label' => 'Hysterectomy'], ['value' => 'ovaries_removed', 'label' => 'Hysterectomy with ovaries removed'],
+                    ]),
                     self::field('cycle', 'Menstrual cycle', 'select', options: [
                         ['value' => 'regular', 'label' => 'Regular'], ['value' => 'irregular', 'label' => 'Irregular'], ['value' => 'none', 'label' => 'No cycle'],
                     ]),
@@ -177,9 +212,9 @@ final class IntakeSchema
                     ]),
                 ],
             ],
-            self::CLINICAL_SECTION => [
-                'title' => 'Functional assessment and scoring',
-                'description' => 'Clinician only. Everything entered here is also added to the patient\'s measurement history.',
+            'functional' => [
+                'title' => 'Functional assessment',
+                'description' => 'Measure what you can. Your clinician will fill in or correct the rest at your assessment.',
                 'shape' => 'fields',
                 'fields' => [
                     self::field('height_cm', 'Height (cm)', 'number', min: 50, max: 250, step: 0.1),
@@ -187,14 +222,32 @@ final class IntakeSchema
                     self::field('waist_cm', 'Waist circumference (cm)', 'number', min: 30, max: 250, step: 0.1),
                     self::field('systolic_bp', 'Blood pressure, systolic (mmHg)', 'number', min: 60, max: 260),
                     self::field('diastolic_bp', 'Blood pressure, diastolic (mmHg)', 'number', min: 30, max: 160),
-                    self::field('grip_left_kg', 'Grip strength, left hand (kg)', 'number', min: 0, max: 100, step: 0.1),
-                    self::field('grip_right_kg', 'Grip strength, right hand (kg)', 'number', min: 0, max: 100, step: 0.1),
                     self::field('chair_stand_reps', '30-second chair stand (repetitions)', 'number', min: 0, max: 60),
                     self::field('walk_6min_m', '6-minute walk distance (m)', 'number', min: 0, max: 1000),
+                ],
+            ],
+            self::CLINICAL_SECTION => [
+                'title' => 'Scoring',
+                'description' => 'Clinician only. BMI, waist-to-height ratio and blood pressure come from the functional assessment; family and personal history come from the questionnaire.',
+                'shape' => 'fields',
+                'fields' => [
+                    self::field('hba1c', 'HbA1c (%)', 'number', min: 3, max: 20, step: 0.1),
+                    self::field('fasting_insulin', 'Fasting insulin (µIU/mL)', 'number', min: 0, max: 300, step: 0.1),
+                    self::field('fasting_glucose', 'Fasting blood sugar (mg/dL)', 'number', min: 20, max: 600),
                     self::field('metabolic_score', 'Metabolic score', 'number', min: 0, max: 100),
+                    self::field('brain_fog', 'Bloating or brain fog', 'select', options: self::NONE_TO_SEVERE),
+                    self::field('hscrp', 'hs-CRP (mg/L)', 'number', min: 0, max: 100, step: 0.1),
+                    self::field('homocysteine', 'Homocysteine (µmol/L)', 'number', min: 0, max: 200, step: 0.1),
+                    self::field('uric_acid', 'Uric acid (mg/dL)', 'number', min: 0, max: 20, step: 0.1),
                     self::field('inflammatory_score', 'Inflammatory score', 'number', min: 0, max: 100),
+                    self::field('tiredness', 'Tiredness or lethargy', 'select', options: self::NONE_TO_SEVERE),
+                    self::field('lactate_pyruvate_ratio', 'Lactate to pyruvate ratio', 'number', min: 0, max: 500, step: 0.1),
+                    self::field('dhea_cortisol_ratio', 'DHEA to cortisol ratio', 'number', min: 0, max: 100, step: 0.01),
                     self::field('recovery_score', 'Recovery score', 'number', min: 0, max: 100),
+                    self::field('constipation', 'Constipation', 'select', options: self::NONE_TO_SEVERE),
+                    self::field('ggt', 'GGT (U/L)', 'number', min: 0, max: 3000),
                     self::field('liver_gut_score', 'Liver-gut axis score', 'number', min: 0, max: 100),
+                    self::field('lp_a_apob', 'Lp(a) / ApoB', 'text'),
                     self::field('risk_score', 'Risk score', 'number', min: 0, max: 100),
                     self::field('score_notes', 'Scoring notes', 'textarea'),
                 ],
@@ -287,20 +340,26 @@ final class IntakeSchema
     }
 
     /**
-     * Body mass index and waist-to-height ratio, when measured.
+     * Body mass index and waist-to-height ratio, when measured, and whether
+     * the family or personal history has one or more conditions ticked.
      *
-     * @param  array<string, mixed>|null  $clinical
-     * @return array{bmi: float|null, waist_to_height: float|null}
+     * @param  array<string, mixed>|null  $functional
+     * @param  array<string, mixed>|null  $familyHistory
+     * @param  array<string, mixed>|null  $conditions
+     * @return array{bmi: float|null, waist_to_height: float|null, family_history: bool, personal_history: bool}
      */
-    public static function derived(?array $clinical): array
+    public static function derived(?array $functional, ?array $familyHistory = null, ?array $conditions = null): array
     {
-        $height = (float) ($clinical['height_cm'] ?? 0);
-        $weight = (float) ($clinical['weight_kg'] ?? 0);
-        $waist = (float) ($clinical['waist_cm'] ?? 0);
+        $height = (float) ($functional['height_cm'] ?? 0);
+        $weight = (float) ($functional['weight_kg'] ?? 0);
+        $waist = (float) ($functional['waist_cm'] ?? 0);
+        $anyPresent = fn (?array $answer) => collect($answer ?? [])->contains(fn ($item) => is_array($item) && ($item['present'] ?? false));
 
         return [
             'bmi' => $height > 0 && $weight > 0 ? round($weight / (($height / 100) ** 2), 1) : null,
             'waist_to_height' => $height > 0 && $waist > 0 ? round($waist / $height, 2) : null,
+            'family_history' => $anyPresent($familyHistory),
+            'personal_history' => $anyPresent($conditions),
         ];
     }
 
@@ -322,7 +381,7 @@ final class IntakeSchema
 
             $clean[$field['key']] = match ($field['type']) {
                 'boolean' => true,
-                'number' => ($field['step'] ?? 1) < 1 ? round((float) $value, 1) : (int) round((float) $value),
+                'number' => ($field['step'] ?? 1) < 1 ? round((float) $value, ($field['step'] ?? 1) < 0.1 ? 2 : 1) : (int) round((float) $value),
                 default => trim((string) $value),
             };
         }

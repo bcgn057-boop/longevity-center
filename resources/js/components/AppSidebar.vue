@@ -10,7 +10,6 @@ import {
     FolderGit2,
     LayoutGrid,
     ListChecks,
-    Ruler,
     ScrollText,
     ShieldCheck,
     UserCog,
@@ -45,7 +44,6 @@ import { index as auditLogs } from '@/routes/compliance/audit-logs';
 import { index as appointmentsIndex } from '@/routes/appointments';
 import { index as myAppointments } from '@/routes/my-appointments';
 import { index as myIntake } from '@/routes/my-intake';
-import { index as myMeasurements } from '@/routes/my-measurements';
 import { index as myProtocols } from '@/routes/my-protocols';
 import { index as myResults } from '@/routes/my-results';
 import { index as patientsIndex } from '@/routes/patients';
@@ -112,12 +110,7 @@ const mainNavItems = computed<NavItem[]>(() => {
             icon: FlaskConical,
         });
         items.push({
-            title: 'My measurements',
-            href: myMeasurements(),
-            icon: Ruler,
-        });
-        items.push({
-            title: 'Health questionnaire',
+            title: 'Intake & Assessment',
             href: myIntake(),
             icon: ClipboardList,
         });

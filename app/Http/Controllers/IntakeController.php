@@ -18,7 +18,7 @@ use Inertia\Response;
 
 /**
  * Clinicians sending the intake questionnaire, filling it in at the clinic,
- * and recording the functional assessment and scores. Authorized on the
+ * and recording the functional assessment and scoring. Authorized on the
  * routes; reads audited here, writes by the observer.
  */
 class IntakeController extends Controller
@@ -31,14 +31,14 @@ class IntakeController extends Controller
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Questionnaire sent to :name.', ['name' => $patient->full_name])]);
 
-        return to_route('patients.show', ['patient' => $patient, 'tab' => 'measurements']);
+        return to_route('patients.show', ['patient' => $patient, 'tab' => 'intake']);
     }
 
     public function start(Request $request, Patient $patient): RedirectResponse
     {
-        $form = $this->forms->start($patient, $this->user($request));
+        $this->forms->start($patient, $this->user($request));
 
-        return to_route('intake-forms.edit', $form);
+        return to_route('patients.show', ['patient' => $patient, 'tab' => 'intake']);
     }
 
     public function edit(PatientIntakeForm $intakeForm, AuditLogger $audit): Response
@@ -72,20 +72,19 @@ class IntakeController extends Controller
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Questionnaire completed.')]);
 
-        return to_route('patients.show', ['patient' => $intakeForm->patient_id, 'tab' => 'measurements']);
+        return to_route('patients.show', ['patient' => $intakeForm->patient_id, 'tab' => 'intake']);
     }
 
     public function clinical(Request $request, PatientIntakeForm $intakeForm): RedirectResponse
     {
-        $validated = $request->validate(IntakeSchema::rules([IntakeSchema::CLINICAL_SECTION]));
-        $clinical = (array) ($validated[IntakeSchema::CLINICAL_SECTION] ?? []);
+        $validated = $request->validate(IntakeSchema::rules(['functional', IntakeSchema::CLINICAL_SECTION]));
 
-        if (filled($clinical['systolic_bp'] ?? null) !== filled($clinical['diastolic_bp'] ?? null)
-            || (filled($clinical['systolic_bp'] ?? null) && (float) $clinical['systolic_bp'] <= (float) $clinical['diastolic_bp'])) {
-            throw ValidationException::withMessages(['clinical.systolic_bp' => 'Enter both blood pressure numbers, with the systolic higher.']);
-        }
-
-        $this->forms->saveClinical($intakeForm, $clinical, $this->user($request));
+        $this->forms->saveClinical(
+            $intakeForm,
+            (array) ($validated['functional'] ?? []),
+            (array) ($validated[IntakeSchema::CLINICAL_SECTION] ?? []),
+            $this->user($request),
+        );
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Assessment saved and added to the measurement history.')]);
 

@@ -21,15 +21,3 @@ export type AssessmentEntry = {
     // Only shown to clinicians.
     recorded_by: string | null;
 };
-
-export type MeasurementFormGroup = {
-    group: string;
-    fields: {
-        field: string;
-        label: string;
-        unit: string;
-        min: number;
-        max: number;
-        step: number;
-    }[];
-};

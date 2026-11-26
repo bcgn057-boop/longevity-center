@@ -43,7 +43,7 @@ class PatientController extends Controller
      *
      * @var array<int, string>
      */
-    public const TABS = ['overview', 'care-reminders', 'lab-reports', 'lab-requisitions', 'order-tests', 'measurements'];
+    public const TABS = ['overview', 'care-reminders', 'lab-reports', 'lab-requisitions', 'order-tests', 'intake', 'assessment', 'goals'];
 
     public function __construct(private readonly AuditLogger $audit) {}
 
@@ -111,17 +111,17 @@ class PatientController extends Controller
     {
         $tab = $request->validate(['tab' => ['nullable', Rule::in(self::TABS)]])['tab'] ?? 'overview';
 
-        // Opening the measurements tab reloads only that tab's data, which
-        // is audited on its own; it discloses nothing else from the record.
-        $onlyMeasurements = $request->header(Header::PARTIAL_COMPONENT) === 'patients/Show'
-            && $request->header(Header::PARTIAL_ONLY) === 'measurements';
+        // Opening the intake & assessment tab reloads only that tab's data,
+        // which is audited on its own; it discloses nothing else from the record.
+        $onlyIntake = $request->header(Header::PARTIAL_COMPONENT) === 'patients/Show'
+            && $request->header(Header::PARTIAL_ONLY) === 'intake';
 
-        if (! $onlyMeasurements) {
+        if (! $onlyIntake) {
             $this->recordView($request, $patient, 'show');
         }
 
         $user = $request->user();
-        $measurements = fn () => $this->measurements($request, $patient);
+        $intake = fn () => $this->intake($request, $patient);
         $canManageConsent = (bool) $user?->can('manageConsent', $patient);
         $canManageCareReminders = (bool) $user?->can('manageCareReminders', $patient);
 
@@ -132,9 +132,10 @@ class PatientController extends Controller
             'labReports' => $user?->can('viewLabReports', LabReport::class) ? $this->labReports($patient) : null,
             'tab' => $tab,
             // Loaded when the tab is opened.
-            'measurements' => ! $user?->can('viewAssessments', FunctionalAssessment::class)
+            'intake' => ! $user?->can('viewAssessments', FunctionalAssessment::class)
                 ? null
-                : ($tab === 'measurements' ? $measurements : Inertia::optional($measurements)),
+                : (in_array($tab, ['intake', 'assessment'], true) ? $intake : Inertia::optional($intake)),
+            'goals' => $user?->can('manageIntake', PatientIntakeForm::class) ? ($patient->goals ?? '') : null,
             'labRequisitions' => $user?->can('orderLabTests', LabRequisition::class) ? $this->labRequisitions($patient) : null,
             'labPartners' => $user?->can('orderLabTests', LabRequisition::class)
                 ? LabPartner::query()->active()->orderBy('name')->get()->map->toOption()->all()
@@ -244,12 +245,12 @@ class PatientController extends Controller
     }
 
     /**
-     * The measurements tab: measurements and functional tests, and the
-     * intake questionnaire. Audited when loaded.
+     * The intake and assessment tabs share one payload: the questionnaire, the functional
+     * assessment, the scoring and the measurement history. Audited when loaded.
      *
      * @return array<string, mixed>
      */
-    private function measurements(Request $request, Patient $patient): array
+    private function intake(Request $request, Patient $patient): array
     {
         $assessments = $patient->assessments()->with('recorder:id,name')->get();
         $forms = $patient->intakeForms()->with('doctor:id,name')->get();
