@@ -1,7 +1,7 @@
 export type IntakeField = {
     key: string;
     label: string;
-    type: 'text' | 'textarea' | 'number' | 'select' | 'boolean';
+    type: 'text' | 'textarea' | 'number' | 'select' | 'boolean' | 'phone' | 'email';
     min?: number;
     max?: number;
     step?: number;

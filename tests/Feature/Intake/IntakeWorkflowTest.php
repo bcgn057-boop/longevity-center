@@ -17,6 +17,7 @@ use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -302,24 +303,111 @@ describe('the clinic', function () {
         expect(FunctionalAssessment::count())->toBe(0);
     });
 
-    test('writes the patient\'s goals, which only doctors and practitioners can see or change', function () {
+    test('lets a patient see their own goals and progress, but not change them', function () {
+        $goal = $this->patient->trackedGoals()->create(['title' => 'Sleep better', 'started_on' => '2026-10-22']);
+        $goal->forceFill(['progress' => 30])->save();
+        $goal->checkins()->create(['progress' => 30, 'note' => 'Earlier nights']);
+        $other = Patient::factory()->create();
+        $other->trackedGoals()->create(['title' => 'Private', 'started_on' => '2026-10-22']);
+
+        $this->actingAs($this->account)->get(route('my-goals.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('goals/Mine')
+                ->where('linked', true)
+                ->has('goals', 1)
+                ->where('goals.0.title', 'Sleep better')
+                ->where('goals.0.progress', 30)
+                ->where('goals.0.checkins.0.note', 'Earlier nights'));
+
+        // No way to write from the patient side, and staff have no portal.
+        expect(Route::has('my-goals.store'))->toBeFalse()
+            ->and(Route::has('my-goals.update'))->toBeFalse()
+            ->and(Route::has('my-goals.checkin'))->toBeFalse();
+        $this->post(route('patients.goals.store', $this->patient), ['title' => 'x'])->assertForbidden();
+        $this->actingAs($this->doctor)->get(route('my-goals.index'))->assertForbidden();
+    });
+
+    test('feeds the body map with each measurement\'s latest value, status and history', function () {
+        FunctionalAssessment::factory()->for($this->patient)->functional()->create([
+            'measured_on' => '2026-09-01',
+            'measurements' => ['height_cm' => 170.0, 'weight_kg' => 80.0, 'systolic_bp' => 135, 'diastolic_bp' => 88, 'waist_cm' => 100.0, 'grip_left_kg' => 22.0],
+        ]);
+        FunctionalAssessment::factory()->for($this->patient)->functional()->create([
+            'measured_on' => '2026-10-20',
+            'measurements' => ['height_cm' => 170.0, 'weight_kg' => 75.0, 'systolic_bp' => 118, 'diastolic_bp' => 76],
+        ]);
+
         $this->actingAs($this->doctor)
-            ->put(route('patients.goals.update', $this->patient), ['goals' => "  Lose weight\nImprove cognition "])
+            ->get(route('patients.show', ['patient' => $this->patient, 'tab' => 'body-map']))
+            ->assertInertia(function (Assert $page) {
+                $metrics = collect($page->toArray()['props']['bodyMap'])->keyBy('key');
+
+                expect($metrics['weight_kg']['value'])->toEqual(75)
+                    ->and($metrics['weight_kg']['series'])->toHaveCount(2)
+                    ->and($metrics['weight_kg']['series'][0])->toEqual(['date' => '2026-09-01', 'value' => 80])
+                    ->and($metrics['systolic_bp']['status']['text'])->toBe('Normal')
+                    ->and($metrics['diastolic_bp']['status']['text'])->toBe('Normal')
+                    ->and($metrics['bmi']['value'])->toEqual(26)
+                    ->and($metrics['bmi']['status']['text'])->toBe('Overweight')
+                    ->and($metrics['waist_cm']['status']['text'])->toBe('Increased risk')
+                    ->and($metrics['grip_left_kg']['series'])->toHaveCount(1)
+                    ->and($metrics)->not->toHaveKey('metabolic_score');
+            });
+
+        expect(AuditLog::query()->where('event', AuditEvent::AssessmentsViewed)->exists())->toBeTrue();
+
+        $this->actingAs(userWithRole(UserRole::ClinicAdmin))
+            ->get(route('patients.show', ['patient' => $this->patient, 'tab' => 'body-map']))
+            ->assertInertia(fn (Assert $page) => $page->where('bodyMap', null));
+    });
+
+    test('sets, tracks and achieves a goal, visible only to doctors and practitioners', function () {
+        $this->actingAs($this->doctor)
+            ->post(route('patients.goals.store', $this->patient), [
+                'title' => 'Lose weight',
+                'notes' => 'Aim for steady loss',
+                'target_date' => '2027-01-31',
+            ])
             ->assertRedirect(route('patients.show', ['patient' => $this->patient, 'tab' => 'goals']));
 
-        expect($this->patient->fresh()->goals)->toBe("Lose weight\nImprove cognition")
-            ->and(json_encode(DB::table('patients')->get()))->not->toContain('cognition')
-            ->and(json_encode(AuditLog::query()->toBase()->get()))->not->toContain('cognition');
+        $goal = $this->patient->trackedGoals()->firstOrFail();
+
+        expect($goal->title)->toBe('Lose weight')
+            ->and($goal->started_on->toDateString())->toBe('2026-10-22')
+            ->and($goal->target_date->toDateString())->toBe('2027-01-31')
+            ->and($goal->progress)->toBe(0)
+            ->and(json_encode(DB::table('patient_goals')->get()))->not->toContain('steady loss')
+            ->and(json_encode(AuditLog::query()->toBase()->get()))->not->toContain('steady loss');
+
+        $this->post(route('patients.goals.checkin', [$this->patient, $goal]), ['progress' => 40, 'note' => 'Down 2 kg'])
+            ->assertSessionHasNoErrors();
+
+        expect($goal->fresh()->progress)->toBe(40)
+            ->and(json_encode(DB::table('patient_goal_checkins')->get()))->not->toContain('Down 2 kg');
 
         $this->get(route('patients.show', ['patient' => $this->patient, 'tab' => 'goals']))
-            ->assertInertia(fn (Assert $page) => $page->where('goals', "Lose weight\nImprove cognition"));
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('goals.0.title', 'Lose weight')
+                ->where('goals.0.progress', 40)
+                ->where('goals.0.registered_on', '2026-10-22')
+                ->where('goals.0.checkins.0.note', 'Down 2 kg'));
+
+        $this->post(route('patients.goals.checkin', [$this->patient, $goal]), ['progress' => 100])->assertSessionHasNoErrors();
+
+        expect($goal->fresh())
+            ->status->value->toBe('achieved')
+            ->achieved_on->toDateString()->toBe('2026-10-22');
+
+        $this->put(route('patients.goals.update', [$this->patient, $goal]), [
+            'title' => 'Lose weight', 'status' => 'active', 'progress' => 80, 'target_date' => '2026-01-01',
+        ])->assertSessionHasErrors('target_date');
 
         $this->actingAs(userWithRole(UserRole::ClinicAdmin))
             ->get(route('patients.show', $this->patient))
             ->assertInertia(fn (Assert $page) => $page->where('goals', null));
 
-        $this->put(route('patients.goals.update', $this->patient), ['goals' => 'x'])->assertForbidden();
-        $this->actingAs($this->account)->put(route('patients.goals.update', $this->patient), ['goals' => 'x'])->assertForbidden();
+        $this->post(route('patients.goals.store', $this->patient), ['title' => 'x'])->assertForbidden();
+        $this->actingAs($this->account)->post(route('patients.goals.store', $this->patient), ['title' => 'x'])->assertForbidden();
     });
 });
 

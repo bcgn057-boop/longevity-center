@@ -9,7 +9,8 @@ import {
     Zap,
     Leaf,
 } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
+import { ChevronDown } from '@lucide/vue';
 import InputError from '@/components/InputError.vue';
 import IntakeQuestion from '@/components/intake/IntakeQuestion.vue';
 import { Button } from '@/components/ui/button';
@@ -116,7 +117,7 @@ const yesNo = (value: boolean) => (value ? 'Yes' : 'No');
 const steps = computed(() => [
     {
         id: 'functional',
-        chip: 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300',
+        chip: 'bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-300',
         bar: 'border-t-blue-500',
         short: 'Functional Assessment',
         title: 'Functional assessment',
@@ -127,7 +128,7 @@ const steps = computed(() => [
     },
     {
         id: 'metabolic',
-        chip: 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300',
+        chip: 'bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-300',
         bar: 'border-t-violet-500',
         short: 'Metabolic Score',
         title: 'Metabolic score',
@@ -141,7 +142,7 @@ const steps = computed(() => [
     },
     {
         id: 'inflammatory',
-        chip: 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300',
+        chip: 'bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-300',
         bar: 'border-t-rose-500',
         short: 'Inflammatory Score',
         title: 'Inflammatory score',
@@ -152,7 +153,7 @@ const steps = computed(() => [
     },
     {
         id: 'recovery',
-        chip: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
+        chip: 'bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-300',
         bar: 'border-t-emerald-500',
         short: 'Recovery Score',
         title: 'Recovery score',
@@ -163,7 +164,7 @@ const steps = computed(() => [
     },
     {
         id: 'liver-gut',
-        chip: 'bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-300',
+        chip: 'bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-300',
         bar: 'border-t-teal-500',
         short: 'Liver–Gut Axis',
         title: 'Liver–gut axis',
@@ -174,7 +175,7 @@ const steps = computed(() => [
     },
     {
         id: 'risk',
-        chip: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
+        chip: 'bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-300',
         bar: 'border-t-amber-500',
         short: 'Risk Score & Notes',
         title: 'Risk score and notes',
@@ -216,8 +217,14 @@ const totals = computed(() => {
 const currentStep = computed(() => progress.value.find((item) => !item.complete)?.id);
 const stepProgress = (id: string) => progress.value.find((item) => item.id === id)!;
 
-function goTo(id: string): void {
-    document.getElementById(`assess-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+// Every section starts closed; clicking a step or its header toggles it.
+const openSteps = ref<string[]>([]);
+const isOpen = (id: string) => openSteps.value.includes(id);
+
+function toggle(id: string): void {
+    openSteps.value = isOpen(id)
+        ? openSteps.value.filter((item) => item !== id)
+        : [...openSteps.value, id];
 }
 
 // "Height (cm)" becomes a label and a unit shown inside the input.
@@ -226,6 +233,8 @@ function parts(item: IntakeField): { label: string; unit: string | null } {
 
     return match ? { label: match[1], unit: match[2] } : { label: item.label, unit: null };
 }
+
+const isScore = (item: IntakeField) => /_score$/.test(item.key);
 
 function pick(step: { source: 'functional' | 'clinical' }, item: IntakeField, value: string): void {
     data[step.source][item.key] = data[step.source][item.key] === value ? undefined : value;
@@ -306,23 +315,24 @@ const errors = () => data.errors as Record<string, string | undefined>;
                                 class="flex size-8 items-center justify-center rounded-full border text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                                 :class="
                                     stepProgress(step.id).complete
-                                        ? 'border-primary bg-primary text-primary-foreground'
+                                        ? 'border-transparent bg-gradient-to-br from-[#f2b594] to-[#d98862] text-white shadow-sm'
                                         : currentStep === step.id
-                                          ? 'border-primary text-primary'
+                                          ? 'border-[#d98862] text-[#c2714a] dark:text-[#f2b594]'
                                           : 'text-muted-foreground'
                                 "
-                                :aria-label="`Go to ${step.short}`"
-                                @click="goTo(step.id)"
+                                :aria-label="`Toggle ${step.short}`"
+                                :aria-expanded="isOpen(step.id)"
+                                @click="toggle(step.id)"
                             >
                                 <Check v-if="stepProgress(step.id).complete" class="size-4" />
                                 <template v-else>{{ index + 1 }}</template>
                             </button>
-                            <span class="text-xs" :class="currentStep === step.id ? 'font-medium text-primary' : 'text-muted-foreground'">{{ step.short }}</span>
+                            <span class="text-xs" :class="currentStep === step.id ? 'font-medium text-[#c2714a] dark:text-[#f2b594]' : 'text-muted-foreground'">{{ step.short }}</span>
                         </li>
                     </ol>
                     <div class="flex items-center gap-3 text-xs text-muted-foreground">
                         <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
-                            <div class="h-full rounded-full bg-primary transition-all" :style="{ width: `${totals.percent}%` }" />
+                            <div class="h-full rounded-full bg-gradient-to-r from-[#f2b594] to-[#d98862] transition-all" :style="{ width: `${totals.percent}%` }" />
                         </div>
                         <span class="whitespace-nowrap">{{ totals.percent }}% complete · {{ totals.done }} of {{ totals.total }} fields filled</span>
                     </div>
@@ -332,22 +342,27 @@ const errors = () => data.errors as Record<string, string | undefined>;
                     v-for="step in steps"
                     :id="`assess-${step.id}`"
                     :key="step.id"
-                    class="scroll-mt-4 space-y-3 rounded-lg border border-t-4 p-4"
-                    :class="step.bar"
+                    class="scroll-mt-4 space-y-3 rounded-lg border p-4"
                 >
-                    <div class="flex items-center justify-between gap-2">
+                    <button
+                        type="button"
+                        class="flex w-full items-center justify-between gap-2 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        :aria-expanded="isOpen(step.id)"
+                        @click="toggle(step.id)"
+                    >
                         <h3 class="flex items-center gap-2 text-sm font-semibold tracking-wide uppercase">
                             <span class="flex size-7 items-center justify-center rounded-md" :class="step.chip">
                                 <component :is="step.icon" class="size-4" />
                             </span>
                             {{ step.title }}
                         </h3>
-                        <span class="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                        <span class="ml-auto rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
                             {{ stepProgress(step.id).done }}/{{ stepProgress(step.id).total }} filled
                         </span>
-                    </div>
+                        <ChevronDown class="size-4 shrink-0 text-muted-foreground transition-transform" :class="{ 'rotate-180': isOpen(step.id) }" />
+                    </button>
 
-                    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <div v-show="isOpen(step.id)" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                         <div v-for="item in step.derived" :key="item.label" class="grid gap-1.5 text-sm">
                             <span class="text-muted-foreground">{{ item.label }}</span>
                             <span class="rounded-md border bg-muted/50 px-3 py-2 tabular-nums">{{ item.value ?? '—' }}</span>
@@ -362,7 +377,7 @@ const errors = () => data.errors as Record<string, string | undefined>;
                                 'sm:col-span-2': item.type === 'select',
                             }"
                         >
-                            <Label :for="`${step.source}-${item.key}`">{{ parts(item).label }}</Label>
+                            <Label :for="`${step.source}-${item.key}`" :class="isScore(item) ? 'font-semibold text-teal-800 dark:text-teal-300' : ''">{{ parts(item).label }}</Label>
 
                             <div v-if="item.type === 'select'" class="flex overflow-hidden rounded-md border text-sm" role="group" :aria-label="parts(item).label">
                                 <button
@@ -388,7 +403,7 @@ const errors = () => data.errors as Record<string, string | undefined>;
                                     v-model="data[step.source][item.key]"
                                     :field="item"
                                     :id="`${step.source}-${item.key}`"
-                                    :class="parts(item).unit ? 'pr-16' : ''"
+                                    :class="[parts(item).unit ? 'pr-16' : '', isScore(item) ? 'border-teal-400 bg-teal-50 font-semibold text-teal-900 ring-1 ring-teal-200 dark:border-teal-700 dark:bg-teal-950/40 dark:text-teal-100 dark:ring-teal-900' : '']"
                                 />
                                 <span
                                     v-if="parts(item).unit"

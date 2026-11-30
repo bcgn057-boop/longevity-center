@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Plus, X } from '@lucide/vue';
+import { ChevronDown, Plus, X } from '@lucide/vue';
 import InputError from '@/components/InputError.vue';
 import IntakeQuestion from '@/components/intake/IntakeQuestion.vue';
 import { Button } from '@/components/ui/button';
@@ -11,7 +11,12 @@ const props = defineProps<{
     sectionKey: string;
     section: IntakeSection;
     errors: Record<string, string | undefined>;
+    open: boolean;
+    done: number;
+    total: number;
 }>();
+
+defineEmits<{ toggle: [] }>();
 
 const answer = defineModel<any>({ required: true });
 
@@ -35,8 +40,21 @@ function sectionErrors(): string[] {
 </script>
 
 <template>
-    <fieldset class="space-y-4 rounded-lg border p-4">
-        <legend class="px-1 text-base font-medium">{{ section.title }}</legend>
+    <section :id="`intake-${sectionKey}`" class="scroll-mt-4 space-y-4 rounded-lg border p-4">
+        <button
+            type="button"
+            class="flex w-full items-center justify-between gap-2 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            :aria-expanded="open"
+            @click="$emit('toggle')"
+        >
+            <h3 class="text-base font-medium">{{ section.title }}</h3>
+            <span class="ml-auto rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                {{ done }}/{{ total }} filled
+            </span>
+            <ChevronDown class="size-4 shrink-0 text-muted-foreground transition-transform" :class="{ 'rotate-180': open }" />
+        </button>
+
+        <div v-show="open" class="space-y-4">
         <p v-if="section.description" class="text-sm text-muted-foreground">
             {{ section.description }}
         </p>
@@ -180,10 +198,12 @@ function sectionErrors(): string[] {
             </Button>
         </div>
 
+        </div>
+
         <InputError
             v-for="message in sectionErrors()"
             :key="message"
             :message="message"
         />
-    </fieldset>
+    </section>
 </template>

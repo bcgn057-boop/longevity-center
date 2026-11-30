@@ -8,6 +8,7 @@ import {
     ClipboardList,
     FlaskConical,
     FolderGit2,
+    Target,
     LayoutGrid,
     ListChecks,
     ScrollText,
@@ -44,6 +45,7 @@ import { index as auditLogs } from '@/routes/compliance/audit-logs';
 import { index as appointmentsIndex } from '@/routes/appointments';
 import { index as myAppointments } from '@/routes/my-appointments';
 import { index as myIntake } from '@/routes/my-intake';
+import { index as myGoals } from '@/routes/my-goals';
 import { index as myProtocols } from '@/routes/my-protocols';
 import { index as myResults } from '@/routes/my-results';
 import { index as patientsIndex } from '@/routes/patients';
@@ -113,6 +115,11 @@ const mainNavItems = computed<NavItem[]>(() => {
             title: 'Intake & Assessment',
             href: myIntake(),
             icon: ClipboardList,
+        });
+        items.push({
+            title: 'My goals',
+            href: myGoals(),
+            icon: Target,
         });
         items.push({
             title: 'My protocols',

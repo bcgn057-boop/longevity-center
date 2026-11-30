@@ -2,7 +2,10 @@
 import { useForm } from '@inertiajs/vue3';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
+import EmailInput from '@/components/ui/EmailInput.vue';
 import { Input } from '@/components/ui/input';
+import NameInput from '@/components/ui/NameInput.vue';
+import PhoneInput from '@/components/ui/PhoneInput.vue';
 import { Label } from '@/components/ui/label';
 import type { Patient, SelectOption } from '@/types';
 
@@ -99,24 +102,20 @@ function submit(): void {
             <div class="grid gap-4 sm:grid-cols-2">
                 <div class="grid gap-2">
                     <Label for="first_name">First name</Label>
-                    <Input
+                    <NameInput
                         id="first_name"
                         v-model="form.first_name"
                         required
-                        maxlength="100"
-                        autocomplete="off"
                     />
                     <InputError :message="form.errors.first_name" />
                 </div>
 
                 <div class="grid gap-2">
                     <Label for="last_name">Last name</Label>
-                    <Input
+                    <NameInput
                         id="last_name"
                         v-model="form.last_name"
                         required
-                        maxlength="100"
-                        autocomplete="off"
                     />
                     <InputError :message="form.errors.last_name" />
                 </div>
@@ -162,23 +161,18 @@ function submit(): void {
             <div class="grid gap-4 sm:grid-cols-2">
                 <div class="grid gap-2">
                     <Label for="email">Email</Label>
-                    <Input
+                    <EmailInput
                         id="email"
                         v-model="form.email"
-                        type="email"
-                        autocomplete="off"
                     />
                     <InputError :message="form.errors.email" />
                 </div>
 
                 <div class="grid gap-2">
                     <Label for="phone">Phone</Label>
-                    <Input
+                    <PhoneInput
                         id="phone"
                         v-model="form.phone"
-                        type="tel"
-                        placeholder="+14155550123"
-                        autocomplete="off"
                     />
                     <InputError :message="form.errors.phone" />
                 </div>
@@ -254,7 +248,7 @@ function submit(): void {
             >
                 <div class="grid gap-2">
                     <Label :for="`contact-${index}-name`">Name</Label>
-                    <Input
+                    <NameInput
                         :id="`contact-${index}-name`"
                         v-model="contact.name"
                         required
@@ -267,7 +261,7 @@ function submit(): void {
                     <Label :for="`contact-${index}-relationship`">
                         Relationship
                     </Label>
-                    <Input
+                    <NameInput
                         :id="`contact-${index}-relationship`"
                         v-model="contact.relationship"
                         required
@@ -280,22 +274,19 @@ function submit(): void {
 
                 <div class="grid gap-2">
                     <Label :for="`contact-${index}-phone`">Phone</Label>
-                    <Input
+                    <PhoneInput
                         :id="`contact-${index}-phone`"
                         v-model="contact.phone"
-                        type="tel"
                         required
-                        placeholder="+14155550123"
                     />
                     <InputError :message="contactError(index, 'phone')" />
                 </div>
 
                 <div class="grid gap-2">
                     <Label :for="`contact-${index}-email`">Email</Label>
-                    <Input
+                    <EmailInput
                         :id="`contact-${index}-email`"
                         v-model="contact.email"
-                        type="email"
                     />
                     <InputError :message="contactError(index, 'email')" />
                 </div>

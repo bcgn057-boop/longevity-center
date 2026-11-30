@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import EmailInput from '@/components/ui/EmailInput.vue';
 import { Input } from '@/components/ui/input';
+import PhoneInput from '@/components/ui/PhoneInput.vue';
 import type { IntakeField } from '@/types';
 
 // One question's input, by its type. Labels are given by the caller.
@@ -60,6 +62,18 @@ const textareaClass =
         :min="field.min"
         :max="field.max"
         :step="field.step"
+        :aria-label="label"
+    />
+    <PhoneInput
+        v-else-if="field.type === 'phone'"
+        :id="id"
+        v-model="value"
+        :aria-label="label"
+    />
+    <EmailInput
+        v-else-if="field.type === 'email'"
+        :id="id"
+        v-model="value"
         :aria-label="label"
     />
     <Input

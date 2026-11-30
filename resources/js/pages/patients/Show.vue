@@ -6,6 +6,7 @@ import ConsentCard from '@/components/ConsentCard.vue';
 import LabRequisitions from '@/components/labs/LabRequisitions.vue';
 import CareReminders from '@/components/patients/CareReminders.vue';
 import AssessmentTab from '@/components/patients/AssessmentTab.vue';
+import BodyMapTab from '@/components/patients/BodyMapTab.vue';
 import GoalsTab from '@/components/patients/GoalsTab.vue';
 import IntakeTab from '@/components/patients/IntakeTab.vue';
 import type { IntakeTabData } from '@/components/patients/IntakeTab.vue';
@@ -41,7 +42,9 @@ import {
 } from '@/routes/patients/consent';
 import type {
     CareReminderItem,
+    BodyMetric,
     ConsentChannel,
+    Goal,
     LabPartnerOption,
     LabReportSummary,
     LabRequisitionRow,
@@ -59,7 +62,9 @@ const props = defineProps<{
     // Null without access; absent until the tab is first opened.
     intake?: IntakeTabData | null;
     // Null unless the viewer may manage the patient's goals.
-    goals: string | null;
+    goals: Goal[] | null;
+    // Loaded when the Body map tab opens. Null unless the viewer may see assessments.
+    bodyMap?: BodyMetric[] | null;
     can: {
         update: boolean;
         archive: boolean;
@@ -122,15 +127,14 @@ const tabs = computed(() =>
             shown: props.goals !== null,
         },
         {
-            key: 'care-reminders',
-            label: 'Care reminders',
-            shown:
-                props.can.manageCareReminders && props.careReminders !== null,
+            key: 'body-map',
+            label: 'Body map',
+            shown: props.can.viewAssessments,
         },
         {
-            key: 'lab-reports',
-            label: 'Lab reports',
-            shown: props.labReports !== null,
+            key: 'order-tests',
+            label: 'Order tests',
+            shown: props.can.orderLabTests,
         },
         {
             key: 'lab-requisitions',
@@ -138,9 +142,15 @@ const tabs = computed(() =>
             shown: props.labRequisitions !== null,
         },
         {
-            key: 'order-tests',
-            label: 'Order tests',
-            shown: props.can.orderLabTests,
+            key: 'lab-reports',
+            label: 'Lab reports',
+            shown: props.labReports !== null,
+        },
+        {
+            key: 'care-reminders',
+            label: 'Care reminders',
+            shown:
+                props.can.manageCareReminders && props.careReminders !== null,
         },
     ].filter((tab) => tab.shown),
 );
@@ -163,6 +173,12 @@ function selectTab(key: string): void {
         return;
     }
 
+    if (key === 'body-map' && props.bodyMap === undefined) {
+        router.reload({ only: ['bodyMap'], data: { tab: key } });
+
+        return;
+    }
+
     const url = new URL(window.location.href);
     url.searchParams.set('tab', key);
     window.history.replaceState(window.history.state, '', url);
@@ -172,7 +188,7 @@ function selectTab(key: string): void {
 <template>
     <Head :title="patient.full_name" />
 
-    <div class="flex h-full max-w-5xl flex-1 flex-col gap-8 p-4">
+    <div class="flex h-full flex-1 flex-col gap-8 p-4" :class="active === 'body-map' ? 'max-w-7xl' : 'max-w-5xl'">
         <div class="flex flex-wrap items-start justify-between gap-4">
             <div>
                 <h1 class="text-xl font-semibold">{{ patient.full_name }}</h1>
@@ -189,7 +205,7 @@ function selectTab(key: string): void {
             </div>
 
             <div class="flex gap-2">
-                <Button v-if="can.bookAppointment" variant="outline" as-child>
+                <Button v-if="can.bookAppointment" as-child>
                     <Link
                         :href="
                             bookAppointment({
@@ -200,7 +216,7 @@ function selectTab(key: string): void {
                         Book appointment
                     </Link>
                 </Button>
-                <Button v-if="can.viewPrescriptions" variant="outline" as-child>
+                <Button v-if="can.viewPrescriptions" as-child>
                     <Link :href="prescriptionsIndex(patient.id)">
                         Prescriptions
                     </Link>
@@ -444,6 +460,22 @@ function selectTab(key: string): void {
             aria-labelledby="tab-assessment"
         >
             <AssessmentTab v-if="intake" :data="intake" :can-manage="can.manageIntake" />
+            <p v-else class="text-sm text-muted-foreground">Loading…</p>
+        </div>
+
+        <div
+            v-if="can.viewAssessments"
+            v-show="active === 'body-map'"
+            id="panel-body-map"
+            role="tabpanel"
+            aria-labelledby="tab-body-map"
+        >
+            <BodyMapTab
+                v-if="bodyMap"
+                :metrics="bodyMap"
+                :can-edit="can.manageIntake"
+                @edit="selectTab('assessment')"
+            />
             <p v-else class="text-sm text-muted-foreground">Loading…</p>
         </div>
 

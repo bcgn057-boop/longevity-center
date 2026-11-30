@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Assessments\AssessmentPresenter;
+use App\Assessments\BodyMapPresenter;
 use App\Enums\AuditEvent;
 use App\Enums\Sex;
 use App\Http\Requests\Patients\StorePatientRequest;
@@ -11,6 +12,7 @@ use App\Http\Resources\PatientResource;
 use App\Intake\IntakePresenter;
 use App\Labs\LabPresenter;
 use App\Labs\LabRequisitionPresenter;
+use App\Goals\GoalTracker;
 use App\Models\Appointment;
 use App\Models\CareReminder;
 use App\Models\EmergencyContact;
@@ -43,7 +45,7 @@ class PatientController extends Controller
      *
      * @var array<int, string>
      */
-    public const TABS = ['overview', 'care-reminders', 'lab-reports', 'lab-requisitions', 'order-tests', 'intake', 'assessment', 'goals'];
+    public const TABS = ['overview', 'care-reminders', 'lab-reports', 'lab-requisitions', 'order-tests', 'intake', 'assessment', 'goals', 'body-map'];
 
     public function __construct(private readonly AuditLogger $audit) {}
 
@@ -122,6 +124,7 @@ class PatientController extends Controller
 
         $user = $request->user();
         $intake = fn () => $this->intake($request, $patient);
+        $bodyMap = fn () => $this->bodyMap($patient);
         $canManageConsent = (bool) $user?->can('manageConsent', $patient);
         $canManageCareReminders = (bool) $user?->can('manageCareReminders', $patient);
 
@@ -135,7 +138,10 @@ class PatientController extends Controller
             'intake' => ! $user?->can('viewAssessments', FunctionalAssessment::class)
                 ? null
                 : (in_array($tab, ['intake', 'assessment'], true) ? $intake : Inertia::optional($intake)),
-            'goals' => $user?->can('manageIntake', PatientIntakeForm::class) ? ($patient->goals ?? '') : null,
+            'bodyMap' => ! $user?->can('viewAssessments', FunctionalAssessment::class)
+                ? null
+                : ($tab === 'body-map' ? $bodyMap() : Inertia::optional($bodyMap)),
+            'goals' => $user?->can('manageIntake', PatientIntakeForm::class) ? app(GoalTracker::class)->present($patient) : null,
             'labRequisitions' => $user?->can('orderLabTests', LabRequisition::class) ? $this->labRequisitions($patient) : null,
             'labPartners' => $user?->can('orderLabTests', LabRequisition::class)
                 ? LabPartner::query()->active()->orderBy('name')->get()->map->toOption()->all()
@@ -276,6 +282,21 @@ class PatientController extends Controller
                 'hasPortalAccount' => $patient->user_id !== null,
             ],
         ];
+    }
+
+    /**
+     * The measurements behind the body map, with their history. Reading them
+     * is audited like the assessments they come from.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function bodyMap(Patient $patient): array
+    {
+        $assessments = $patient->assessments()->get();
+
+        $this->audit->record(AuditEvent::AssessmentsViewed, auditable: $patient, metadata: ['context' => 'body_map', 'results' => $assessments->count()]);
+
+        return BodyMapPresenter::metrics($assessments);
     }
 
     /**

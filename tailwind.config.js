@@ -49,7 +49,7 @@ export default {
                 'grad-pink': 'linear-gradient(135deg, #F7B6D6 0%, #C9B8F5 100%)',
                 'grad-mint': 'linear-gradient(135deg, #BFE8DC 0%, #E3F3EE 100%)',
                 'grad-peach': 'linear-gradient(135deg, #F9CDB8 0%, #FBE3A6 100%)',
-                'grad-brand': 'linear-gradient(90deg, #14C8F5 0%, #2D7CF6 100%)',
+                'grad-brand': 'linear-gradient(90deg, #e0946c 0%, #c06238 100%)',
                 'grad-violet': 'linear-gradient(90deg, #5B5FEA 0%, #3F86F0 100%)',
                 'grad-aqua': 'linear-gradient(90deg, #3DDCC4 0%, #6BE3D8 100%)',
             },

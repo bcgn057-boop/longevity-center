@@ -49,12 +49,12 @@ final class IntakeSchema
                 'fields' => [
                     self::field('occupation', 'Occupation', 'text'),
                     self::field('ethnicity', 'Ethnicity (optional)', 'text'),
-                    self::field('phone', 'Phone', 'text'),
+                    self::field('phone', 'Phone', 'phone'),
                     self::field('address', 'Address', 'textarea'),
                     self::field('primary_physician', 'Primary treating physician', 'text'),
                     self::field('emergency_name', 'Emergency contact name', 'text'),
                     self::field('emergency_relationship', 'Relationship to you', 'text'),
-                    self::field('emergency_phone', 'Emergency contact phone', 'text'),
+                    self::field('emergency_phone', 'Emergency contact phone', 'phone'),
                 ],
             ],
             'conditions' => [
@@ -400,6 +400,8 @@ final class IntakeSchema
             'number' => ['nullable', 'numeric', "between:{$field['min']},{$field['max']}"],
             'select' => ['nullable', 'in:'.implode(',', array_column($field['options'], 'value'))],
             'textarea' => ['nullable', 'string', 'max:2000'],
+            'phone' => ['nullable', 'string', 'regex:/^\+[1-9]\d{6,14}$/'],
+            'email' => ['nullable', 'string', 'email:rfc', 'max:255'],
             default => ['nullable', 'string', 'max:255'],
         };
     }

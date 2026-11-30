@@ -93,6 +93,17 @@ class Patient extends Model implements ReceivesReminders
     }
 
     /**
+     * The goals set for the patient, tracked by their clinician. (Named so it
+     * does not clash with the legacy `goals` column.)
+     *
+     * @return HasMany<PatientGoal, $this>
+     */
+    public function trackedGoals(): HasMany
+    {
+        return $this->hasMany(PatientGoal::class);
+    }
+
+    /**
      * Get the patient's appointments.
      *
      * @return HasMany<Appointment, $this>

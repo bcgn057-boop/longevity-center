@@ -8,6 +8,7 @@ use App\Http\Controllers\Compliance\AnalyticsController;
 use App\Http\Controllers\Compliance\AuditLogController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GoalsController;
+use App\Http\Controllers\MyGoalsController;
 use App\Http\Controllers\IntakeController;
 use App\Http\Controllers\LabHistoryController;
 use App\Http\Controllers\LabReportController;
@@ -217,9 +218,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::put('intake-forms/{intakeForm}/clinical', [IntakeController::class, 'clinical'])
             ->can('manageIntake', PatientIntakeForm::class)
             ->name('intake-forms.clinical');
-        Route::put('patients/{patient}/goals', [GoalsController::class, 'update'])
+        Route::post('patients/{patient}/goals', [GoalsController::class, 'store'])
+            ->can('manageIntake', PatientIntakeForm::class)
+            ->name('patients.goals.store');
+        Route::put('patients/{patient}/goals/{goal}', [GoalsController::class, 'update'])
             ->can('manageIntake', PatientIntakeForm::class)
             ->name('patients.goals.update');
+        Route::post('patients/{patient}/goals/{goal}/checkins', [GoalsController::class, 'checkin'])
+            ->can('manageIntake', PatientIntakeForm::class)
+            ->name('patients.goals.checkin');
         Route::get('patients/{patient}/lab-history', LabHistoryController::class)
             ->can('viewLabReports', LabReport::class)
             ->name('patients.lab-history');
@@ -265,6 +272,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->name('my-results.attachment');
 
         Route::get('my-protocols', [AdherenceController::class, 'index'])->name('my-protocols.index');
+        Route::get('my-goals', [MyGoalsController::class, 'index'])->name('my-goals.index');
         // The emailed link: signing in first is required, as for every portal page.
         Route::get('intake/{token}', [MyIntakeController::class, 'open'])
             ->where('token', '[A-Za-z0-9]{48}')

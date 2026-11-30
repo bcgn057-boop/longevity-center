@@ -11,3 +11,5 @@ export * from './dashboard';
 export * from './admin';
 export * from './assessment';
 export * from './intake';
+export * from './goals';
+export * from './bodymap';

@@ -89,6 +89,11 @@ enum AuditEvent: string
     case IntakeCompleted = 'intake.completed';
     case IntakeViewed = 'intake.viewed';
 
+    // Patient goals
+    case GoalAdded = 'goal.added';
+    case GoalUpdated = 'goal.updated';
+    case GoalCheckedIn = 'goal.checked_in';
+
     // Care reminders
     case CareReminderCreated = 'care_reminder.created';
     case CareReminderCancelled = 'care_reminder.cancelled';
@@ -122,6 +127,7 @@ enum AuditEvent: string
             str_starts_with($this->value, 'user.') => AuditCategory::Account,
             str_starts_with($this->value, 'patient.'),
             str_starts_with($this->value, 'assessment.'),
+            str_starts_with($this->value, 'goal.'),
             str_starts_with($this->value, 'intake.') => AuditCategory::PatientRecords,
             str_starts_with($this->value, 'appointment.') => AuditCategory::Appointments,
             str_starts_with($this->value, 'lab_') => AuditCategory::Labs,
