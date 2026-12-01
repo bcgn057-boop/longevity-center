@@ -1,5 +1,19 @@
 <script setup lang="ts">
-import { ChevronDown, Plus, X } from '@lucide/vue';
+import {
+    Baby,
+    ChevronDown,
+    Cigarette,
+    HeartPulse,
+    Pill,
+    Plus,
+    Scissors,
+    ShieldCheck,
+    Stethoscope,
+    UserRound,
+    Users,
+    Zap,
+    X,
+} from '@lucide/vue';
 import InputError from '@/components/InputError.vue';
 import IntakeQuestion from '@/components/intake/IntakeQuestion.vue';
 import { Button } from '@/components/ui/button';
@@ -17,6 +31,20 @@ const props = defineProps<{
 }>();
 
 defineEmits<{ toggle: [] }>();
+
+// One icon per questionnaire section, in the same soft chip as the assessment.
+const icons: Record<string, unknown> = {
+    demographics: UserRound,
+    conditions: Stethoscope,
+    surgeries: Scissors,
+    medications: Pill,
+    substances: Cigarette,
+    lifestyle: Zap,
+    family_history: Users,
+    vaccinations: ShieldCheck,
+    womens_health: Baby,
+};
+const icon = icons[props.sectionKey] ?? HeartPulse;
 
 const answer = defineModel<any>({ required: true });
 
@@ -47,7 +75,12 @@ function sectionErrors(): string[] {
             :aria-expanded="open"
             @click="$emit('toggle')"
         >
-            <h3 class="text-base font-medium">{{ section.title }}</h3>
+            <h3 class="flex items-center gap-2 text-base font-medium">
+                <span class="flex size-7 shrink-0 items-center justify-center rounded-md bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-300">
+                    <component :is="icon" class="size-4" />
+                </span>
+                {{ section.title }}
+            </h3>
             <span class="ml-auto rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
                 {{ done }}/{{ total }} filled
             </span>

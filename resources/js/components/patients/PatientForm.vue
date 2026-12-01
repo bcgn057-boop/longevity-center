@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { RELATIONSHIPS } from '@/lib/relationships';
 import { useForm } from '@inertiajs/vue3';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -261,12 +262,32 @@ function submit(): void {
                     <Label :for="`contact-${index}-relationship`">
                         Relationship
                     </Label>
-                    <NameInput
+                    <select
                         :id="`contact-${index}-relationship`"
                         v-model="contact.relationship"
                         required
-                        maxlength="50"
-                    />
+                        class="h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs dark:bg-input/30"
+                    >
+                        <option value="" disabled>Select…</option>
+                        <option
+                            v-if="
+                                contact.relationship &&
+                                !RELATIONSHIPS.some(
+                                    (item) => item.value === contact.relationship,
+                                )
+                            "
+                            :value="contact.relationship"
+                        >
+                            {{ contact.relationship }}
+                        </option>
+                        <option
+                            v-for="item in RELATIONSHIPS"
+                            :key="item.value"
+                            :value="item.value"
+                        >
+                            {{ item.label }}
+                        </option>
+                    </select>
                     <InputError
                         :message="contactError(index, 'relationship')"
                     />

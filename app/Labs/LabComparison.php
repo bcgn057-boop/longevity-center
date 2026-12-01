@@ -104,6 +104,8 @@ final class LabComparison
                     'unit' => $result->unit,
                     'flag' => $flag?->value,
                     'flag_label' => $flag?->label(),
+                    'reference_low' => $result->reference_low === null ? null : (float) $result->reference_low,
+                    'reference_high' => $result->reference_high === null ? null : (float) $result->reference_high,
                 ];
             }
         }

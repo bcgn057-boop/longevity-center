@@ -21,6 +21,23 @@ use LogicException;
 final class IntakeSchema
 {
     /**
+     * How an emergency contact is related to the patient. Shared by the
+     * intake form and the patient record so the two always agree.
+     *
+     * @var array<int, array{value: string, label: string}>
+     */
+    public const RELATIONSHIPS = [
+        ['value' => 'spouse', 'label' => 'Spouse / partner'],
+        ['value' => 'parent', 'label' => 'Parent'],
+        ['value' => 'child', 'label' => 'Son / daughter'],
+        ['value' => 'sibling', 'label' => 'Brother / sister'],
+        ['value' => 'relative', 'label' => 'Other relative'],
+        ['value' => 'friend', 'label' => 'Friend'],
+        ['value' => 'guardian', 'label' => 'Guardian'],
+        ['value' => 'other', 'label' => 'Other'],
+    ];
+
+    /**
      * Sections the patient fills in, in order.
      *
      * @var array<int, string>
@@ -53,7 +70,7 @@ final class IntakeSchema
                     self::field('address', 'Address', 'textarea'),
                     self::field('primary_physician', 'Primary treating physician', 'text'),
                     self::field('emergency_name', 'Emergency contact name', 'text'),
-                    self::field('emergency_relationship', 'Relationship to you', 'text'),
+                    self::field('emergency_relationship', 'Relationship to you', 'select', options: self::RELATIONSHIPS),
                     self::field('emergency_phone', 'Emergency contact phone', 'phone'),
                 ],
             ],

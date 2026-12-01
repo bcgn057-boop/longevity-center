@@ -178,12 +178,8 @@ describe('patients', function () {
         LabReport::factory()->for($patient)->create();
 
         $dashboard = dashboardFor($account);
-        $care = $dashboard['sections']['Your care'];
 
-        expect($care['protocol']['value'])->toBe('1 of 2')
-            ->and($care['appointments']['value'])->toBe(1)
-            ->and($care['appointments']['detail'])->toBe('Next: Wed 14 Oct, 09:30')
-            ->and($care['results']['value'])->toBe(1)
+        expect($dashboard['sections'])->toBe([])
             ->and($dashboard['actions'])->toBe(['protocol', 'results', 'appointments']);
     });
 
@@ -266,5 +262,29 @@ describe('a patient opening cards in place', function () {
             ->assertJsonPath('props.appointmentDetails.0.doctor.name', $doctor->name);
 
         expect(auditEntries(AuditEvent::AppointmentListed)->sole()->metadata)->toBe(['context' => 'self', 'results' => 1]);
+    });
+
+    test('a patient sees only their own measurements and scores as a body map', function () {
+        $account = userWithRole(UserRole::Patient);
+        $patient = Patient::factory()->withAccount($account)->create();
+        $other = Patient::factory()->create();
+        App\Models\FunctionalAssessment::factory()->for($patient)->functional()->create(['measured_on' => '2026-10-01', 'measurements' => ['weight_kg' => 70.0, 'metabolic_score' => 64]]);
+        App\Models\FunctionalAssessment::factory()->for($other)->functional()->create(['measured_on' => '2026-10-01', 'measurements' => ['weight_kg' => 99.0]]);
+
+        expect($this->actingAs($account)->get(route('dashboard'))->viewData('page')['props'])->not->toHaveKey('bodyMap');
+
+        $this->actingAs(userWithRole(UserRole::Doctor))->get(route('dashboard'))
+            ->assertInertia(fn ($page) => $page->where('bodyMap', null));
+
+        $this->withHeaders([
+            'X-Inertia' => 'true',
+            'X-Inertia-Version' => (string) app(App\Http\Middleware\HandleInertiaRequests::class)->version(request()),
+            'X-Inertia-Partial-Component' => 'Dashboard',
+            'X-Inertia-Partial-Data' => 'bodyMap',
+        ])->actingAs($account)->get(route('dashboard'))
+            ->assertOk()
+            ->assertJsonPath('props.bodyMap.0.value', 70)
+            ->assertJsonMissing(['value' => 99]);
+
     });
 });

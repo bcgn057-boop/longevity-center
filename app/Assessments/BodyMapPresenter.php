@@ -7,13 +7,14 @@ use App\Models\FunctionalAssessment;
 use Illuminate\Support\Collection;
 
 /**
- * The body measurements and the strength and mobility tests as a series of
+ * The body measurements, the strength and mobility tests and the five scores as a series of
  * dated values each, for the body map: the latest value, a clinical status
  * where there is a standard one, and the history to draw a trend from.
  */
 final class BodyMapPresenter
 {
-    private const GROUPS = ['Body measurements', 'Strength and mobility'];
+    private const GROUPS = ['Body measurements', 'Strength and mobility', 'Scores'];
+
 
     /**
      * @param  Collection<int, FunctionalAssessment>  $assessments

@@ -8,6 +8,8 @@ import type { BodyMetric } from '@/types';
 const props = defineProps<{
     metrics: BodyMetric[];
     selected: string | null;
+    // Measurements to leave off the figure.
+    hidden?: string[];
 }>();
 
 defineEmits<{ select: [key: string] }>();
@@ -20,17 +22,30 @@ const GREEN = '#3bb89a';
 // callout's [x, y, width] with a fixed height.
 const BOX_H = 78;
 
-const callouts = [
+const allCallouts = [
     { key: 'height_cm', label: 'Height', box: [215, 12, 100], dot: [432, 50], color: BLUE },
     { key: 'weight_kg', label: 'Weight', box: [162, 185, 96], dot: [326, 286], color: BLUE },
-    { key: 'waist_cm', label: 'Waist circumference', box: [70, 352, 160], dot: [431, 360], color: BLUE },
+    { key: 'waist_cm', label: 'Waist circumference', box: [60, 352, 172], dot: [431, 360], color: BLUE },
     { key: 'grip_right_kg', label: 'Grip strength, right hand', box: [36, 455, 184], dot: [271, 473], color: BLUE },
     { key: 'chair_stand_reps', label: '30-second chair stand', box: [93, 585, 172], dot: [379, 550], color: GREEN },
     { key: 'bp', label: 'Blood pressure', box: [596, 183, 232], dot: [541, 286], color: BLUE },
     { key: 'bmi', label: 'Body mass index', box: [652, 330, 176], dot: [490, 428], color: BLUE, ownDot: true },
     { key: 'grip_left_kg', label: 'Grip strength, left hand', box: [652, 455, 176], dot: [592, 473], color: BLUE },
-    { key: 'walk_6min_m', label: '6-minute walk distance', box: [617, 600, 176], dot: [485, 550], color: GREEN },
+    { key: 'walk_6min_m', label: '6-minute walk distance', box: [617, 600, 196], dot: [485, 550], color: GREEN },
 ] as const;
+
+// Each callout is at least as wide as its text, so nothing runs past the box.
+const callouts = computed(() =>
+    allCallouts
+        .filter((item) => !props.hidden?.includes(item.key))
+        .map((item) => {
+            const { number, unit, note } = reading(item.key);
+            const needed =
+                Math.max(item.label.length * 8.6, number.length * 16 + unit.length * 10.5 + 8, note.length * 6.6) + 32;
+
+            return { ...item, box: [item.box[0], item.box[1], Math.max(item.box[2], Math.ceil(needed))] as const };
+        }),
+);
 
 const byKey = computed(() => Object.fromEntries(props.metrics.map((metric) => [metric.key, metric])));
 
@@ -44,7 +59,7 @@ function reading(key: string): { number: string; unit: string; note: string } {
         const dia = byKey.value.diastolic_bp;
 
         return sys && dia
-            ? { number: `${sys.value}/${dia.value}`, unit: 'mmHg', note: `Systolic ${sys.value} / Diastolic ${dia.value} · ${day(sys.date)}` }
+            ? { number: `${sys.value}/${dia.value}`, unit: 'mmHg', note: day(sys.date) }
             : { number: '—', unit: '', note: 'Not recorded' };
     }
 
@@ -60,7 +75,7 @@ const target = (key: string) => (key === 'bp' ? 'systolic_bp' : key);
 const isSelected = (key: string) => props.selected === target(key);
 
 // The leader runs from the callout's near edge to the dot, stopping at the ring.
-function leader(item: (typeof callouts)[number]): { x1: number; y1: number; x2: number; y2: number } {
+function leader(item: { box: readonly number[]; dot: readonly number[] }): { x1: number; y1: number; x2: number; y2: number } {
     const [bx, by, bw] = item.box;
     const x1 = item.dot[0] < bx ? bx : bx + bw;
     const y1 = by + BOX_H / 2;
@@ -105,7 +120,11 @@ function leader(item: (typeof callouts)[number]): { x1: number; y1: number; x2: 
                 stroke-linecap="round"
                 opacity="0.75"
             />
-            <circle v-if="'ownDot' in item" :cx="item.dot[0]" :cy="item.dot[1]" r="11" :fill="item.color" stroke="white" stroke-width="5" />
+            <!-- Every point is drawn here; the cuff on the arm is part of the artwork and carries blood pressure's own. -->
+            <template v-if="item.key !== 'bp'">
+                <circle :cx="item.dot[0]" :cy="item.dot[1]" r="21" :fill="item.color" opacity="0.2" />
+                <circle :cx="item.dot[0]" :cy="item.dot[1]" r="11" :fill="item.color" stroke="white" stroke-width="5" />
+            </template>
             <circle
                 v-if="isSelected(item.key)"
                 :cx="item.dot[0]"

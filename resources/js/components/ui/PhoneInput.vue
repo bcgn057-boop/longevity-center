@@ -1,16 +1,34 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import { Input } from '@/components/ui/input';
 
 defineOptions({ inheritAttrs: false });
 
-// Indian mobile number: ten digits starting 6-9, shown after a fixed +91.
+// Indian mobile number: ten digits, shown after a fixed +91.
 // The stored value is "+91XXXXXXXXXX". A number saved earlier in another
 // country's format is shown as it is, digits and "+" only, so it is not lost.
 const model = defineModel<string | null>();
 
+// A bare Indian number saved without the "+91" ("9848483295" or "919848483295").
+const bareIndian = (value: string) => /^(91)?\d{10}$/.test(value);
+
 const legacy = computed(
-    () => !!model.value && !model.value.startsWith('+91'),
+    () =>
+        !!model.value &&
+        !model.value.startsWith('+91') &&
+        !bareIndian(model.value),
+);
+
+// Fix such numbers up when the form opens and whenever one is typed in this
+// bare form, so the saved value always carries the "+91".
+watch(
+    model,
+    (value) => {
+        if (value && bareIndian(value)) {
+            model.value = `+91${value.slice(-10)}`;
+        }
+    },
+    { immediate: true },
 );
 
 const national = computed(() =>
@@ -57,8 +75,8 @@ function updateLegacy(raw: string | number): void {
             inputmode="numeric"
             autocomplete="off"
             maxlength="14"
-            pattern="[6-9][0-9]{9}"
-            title="Enter a 10-digit mobile number starting with 6, 7, 8 or 9"
+            pattern="[0-9]{10}"
+            title="Enter a 10-digit mobile number"
             placeholder="98765 43210"
             class="rounded-l-none"
             @update:model-value="updateIndian"

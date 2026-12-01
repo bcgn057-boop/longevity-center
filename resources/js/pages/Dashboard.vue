@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import ColumnChart from '@/components/dashboard/ColumnChart.vue';
+import BodyMapTab from '@/components/patients/BodyMapTab.vue';
 import { dashboardIcons } from '@/components/dashboard/icons';
 import { toneFor } from '@/components/dashboard/tones';
 import BadgeStatusPill from '@/components/ui/intelly/BadgeStatusPill.vue';
@@ -13,7 +14,7 @@ import { dashboard } from '@/routes';
 import { index as myAppointments } from '@/routes/my-appointments';
 import { index as myProtocols } from '@/routes/my-protocols';
 import { update as updateAdherence } from '@/routes/my-protocols/adherence';
-import type { DashboardAction, DashboardSection } from '@/types';
+import type { BodyMetric, DashboardAction, DashboardSection } from '@/types';
 
 const props = defineProps<{
     greeting: string;
@@ -25,6 +26,8 @@ const props = defineProps<{
     notice: string | null;
     // Cards a patient can open in place, and their details, loaded on first open.
     inlinePanels: string[];
+    // The patient's own measurements and scores; undefined until loaded, null for staff.
+    bodyMap?: BodyMetric[] | null;
     protocolDetails?: {
         id: number;
         protocol: string;
@@ -105,6 +108,13 @@ function togglePanel(key: string): void {
         });
     }
 }
+
+// A patient's body map loads once the page is up, so the cards show first.
+onMounted(() => {
+    if (props.inlinePanels.length > 0 && props.bodyMap === undefined) {
+        router.reload({ only: ['bodyMap'] });
+    }
+});
 
 const ticking = ref<number | null>(null);
 
@@ -396,5 +406,11 @@ function shiftMonth(delta: number) {
                 </component>
             </section>
         </template>
+        <section v-if="inlinePanels.length > 0 && bodyMap" class="space-y-4">
+            <h2 class="text-sm font-semibold tracking-wide text-ink-muted uppercase">
+                My body map
+            </h2>
+            <BodyMapTab :metrics="bodyMap" :can-edit="false" />
+        </section>
     </IntellyDashboardLayout>
 </template>

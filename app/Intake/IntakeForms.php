@@ -22,7 +22,7 @@ use LogicException;
  */
 class IntakeForms
 {
-    public function __construct(private readonly ReminderDispatcher $dispatcher) {}
+    public function __construct(private readonly ReminderDispatcher $dispatcher, private readonly ContactSync $contacts) {}
 
     /**
      * Send the patient a fresh link to their open form, creating one if
@@ -78,8 +78,9 @@ class IntakeForms
         $form->patient_id = $patient->id;
         $form->status = IntakeStatus::SentToPatient;
         $form->save();
+        $this->contacts->toIntake($patient);
 
-        return $form;
+        return $form->refresh();
     }
 
     /**
@@ -104,6 +105,10 @@ class IntakeForms
         $this->assertBloodPressure($changes['functional'] ?? null);
 
         $form->forceFill($changes)->save();
+
+        if (array_key_exists('demographics', $changes)) {
+            $this->contacts->toPatient($form->patient, $changes['demographics']);
+        }
     }
 
     /**
@@ -204,7 +209,8 @@ class IntakeForms
         $form->patient_id = $patient->id;
         $form->doctor_id = $doctor->id;
         $form->save();
+        $this->contacts->toIntake($patient);
 
-        return $form;
+        return $form->refresh();
     }
 }

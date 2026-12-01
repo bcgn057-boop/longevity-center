@@ -330,11 +330,11 @@ describe('the clinic', function () {
     test('feeds the body map with each measurement\'s latest value, status and history', function () {
         FunctionalAssessment::factory()->for($this->patient)->functional()->create([
             'measured_on' => '2026-09-01',
-            'measurements' => ['height_cm' => 170.0, 'weight_kg' => 80.0, 'systolic_bp' => 135, 'diastolic_bp' => 88, 'waist_cm' => 100.0, 'grip_left_kg' => 22.0],
+            'measurements' => ['height_cm' => 170.0, 'weight_kg' => 80.0, 'systolic_bp' => 135, 'diastolic_bp' => 88, 'waist_cm' => 100.0, 'grip_left_kg' => 22.0, 'metabolic_score' => 60],
         ]);
         FunctionalAssessment::factory()->for($this->patient)->functional()->create([
             'measured_on' => '2026-10-20',
-            'measurements' => ['height_cm' => 170.0, 'weight_kg' => 75.0, 'systolic_bp' => 118, 'diastolic_bp' => 76],
+            'measurements' => ['height_cm' => 170.0, 'weight_kg' => 75.0, 'systolic_bp' => 118, 'diastolic_bp' => 76, 'metabolic_score' => 72],
         ]);
 
         $this->actingAs($this->doctor)
@@ -351,7 +351,9 @@ describe('the clinic', function () {
                     ->and($metrics['bmi']['status']['text'])->toBe('Overweight')
                     ->and($metrics['waist_cm']['status']['text'])->toBe('Increased risk')
                     ->and($metrics['grip_left_kg']['series'])->toHaveCount(1)
-                    ->and($metrics)->not->toHaveKey('metabolic_score');
+                    ->and($metrics['metabolic_score']['group'])->toBe('Scores')
+                    ->and($metrics['metabolic_score']['series'])->toHaveCount(2)
+                    ->and($metrics['metabolic_score']['value'])->toEqual(72);
             });
 
         expect(AuditLog::query()->where('event', AuditEvent::AssessmentsViewed)->exists())->toBeTrue();
@@ -478,4 +480,32 @@ test('the assessments tab loads the same data as the intake tab', function () {
     $this->actingAs($this->doctor)
         ->get(route('patients.show', ['patient' => $this->patient, 'tab' => 'assessment']))
         ->assertInertia(fn (Assert $page) => $page->where('tab', 'assessment')->where('intake.intake.current.status', 'completed'));
+});
+
+describe('shared contact details', function () {
+    test('the intake form and the patient record stay in step', function () {
+        $this->patient->emergencyContacts()->delete();
+        sendIntake();
+        $form = PatientIntakeForm::sole();
+
+        $answers = intakeAnswers();
+        $answers['demographics'] = ['phone' => '+919876543210', 'emergency_name' => 'Sam Lovelace', 'emergency_relationship' => 'spouse', 'emergency_phone' => '+919848483295'];
+        $this->actingAs($this->account)->put(route('my-intake.update', $form->id), $answers)->assertSessionHasNoErrors();
+
+        $contact = $this->patient->refresh()->emergencyContacts()->sole();
+        expect($this->patient->phone)->toBe('+919876543210')
+            ->and([$contact->name, $contact->relationship, $contact->phone])->toBe(['Sam Lovelace', 'spouse', '+919848483295']);
+
+        $this->actingAs($this->doctor)->put(route('patients.update', $this->patient), [
+            'first_name' => $this->patient->first_name, 'last_name' => $this->patient->last_name,
+            'sex' => $this->patient->sex->value, 'date_of_birth' => (string) $this->patient->date_of_birth,
+            'phone' => '+919000000001',
+            'emergency_contacts' => [['name' => 'Ann Lovelace', 'relationship' => 'parent', 'phone' => '+919000000002']],
+        ])->assertSessionHasNoErrors();
+
+        expect($form->refresh()->demographics)->toMatchArray([
+            'phone' => '+919000000001', 'emergency_name' => 'Ann Lovelace',
+            'emergency_relationship' => 'parent', 'emergency_phone' => '+919000000002',
+        ]);
+    });
 });

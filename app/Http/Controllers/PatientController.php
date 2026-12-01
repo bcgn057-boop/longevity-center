@@ -15,6 +15,7 @@ use App\Labs\LabRequisitionPresenter;
 use App\Goals\GoalTracker;
 use App\Models\Appointment;
 use App\Models\CareReminder;
+use App\Intake\ContactSync;
 use App\Models\EmergencyContact;
 use App\Models\FunctionalAssessment;
 use App\Models\LabPartner;
@@ -192,6 +193,8 @@ class PatientController extends Controller
                 );
             }
         });
+
+        app(ContactSync::class)->toIntake($patient);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Patient updated.')]);
 

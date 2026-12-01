@@ -2,7 +2,7 @@ export type BodyMetric = {
     key: string;
     label: string;
     unit: string;
-    group: 'Body measurements' | 'Strength and mobility';
+    group: 'Body measurements' | 'Strength and mobility' | 'Scores';
     value: number;
     // Y-m-d of the latest reading.
     date: string;

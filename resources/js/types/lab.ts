@@ -108,11 +108,11 @@ export type PatientReportSummary = {
     released: string | null;
     lab_name: string | null;
     source: string;
+    // The lab's original PDF, if one was attached.
+    attachment_url: string | null;
 };
 
 export type PatientReport = PatientReportSummary & {
-    // The lab's original PDF, if one was attached.
-    attachment_url: string | null;
     groups: {
         category: string;
         label: string;
@@ -179,6 +179,8 @@ export type LabHistory = {
                     unit: string;
                     flag: 'low' | 'normal' | 'high' | null;
                     flag_label: string | null;
+                    reference_low: string | number | null;
+                    reference_high: string | number | null;
                 } | null)[];
             }[];
         }[];

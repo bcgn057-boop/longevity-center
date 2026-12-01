@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { relationshipLabel } from '@/lib/relationships';
 import type { Patient } from '@/types';
 
 defineProps<{
@@ -84,7 +85,7 @@ defineProps<{
                     <div class="font-medium">
                         {{ contact.name }}
                         <span class="font-normal text-muted-foreground">
-                            · {{ contact.relationship }}
+                            · {{ relationshipLabel(contact.relationship) }}
                         </span>
                     </div>
                     <div>{{ contact.phone }}</div>

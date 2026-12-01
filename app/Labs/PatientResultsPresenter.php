@@ -113,6 +113,7 @@ final class PatientResultsPresenter
             'released' => $report->reviewed_at?->copy()->setTimezone($timezone)->format('D j M Y'),
             'lab_name' => $report->lab_name,
             'source' => $report->sourceName(),
+            'attachment_url' => $report->hasAttachment() ? route('my-results.attachment', $report->id) : null,
         ];
     }
 

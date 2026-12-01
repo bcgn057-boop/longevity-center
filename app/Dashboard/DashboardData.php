@@ -14,7 +14,6 @@ use App\Models\LabReport;
 use App\Models\LabRequisition;
 use App\Models\Patient;
 use App\Models\Prescription;
-use App\Models\ProtocolItem;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -80,7 +79,7 @@ final class DashboardData
     }
 
     /**
-     * A patient's own day: protocol items, appointments and results.
+     * A patient's account that is not linked to a record yet is told to contact the clinic.
      *
      * @return array<string, mixed>|null
      */
@@ -100,48 +99,9 @@ final class DashboardData
             ];
         }
 
-        $items = ProtocolItem::query()
-            ->current()
-            ->whereHas('prescription', fn ($query) => $query->where('patient_id', $patient->id)->inEffect())
-            ->with(['prescription', 'adherences' => fn ($query) => $query->whereDate('scheduled_date', $this->today)])
-            ->get()
-            ->filter(fn (ProtocolItem $item) => $item->isScheduledOn($this->today));
-        $done = $items->filter(fn (ProtocolItem $item) => (bool) $item->adherences->first()?->taken)->count();
-
-        $upcoming = Appointment::query()
-            ->forPatient($patient)
-            ->where('status', AppointmentStatus::Scheduled)
-            ->where('start_time', '>=', now()->utc()->format('Y-m-d H:i:s'))
-            ->orderBy('start_time');
-        $next = (clone $upcoming)->first();
-
-        $released = $patient->labReports()->where('status', LabReportStatus::Released);
-        $latest = (clone $released)->max('reviewed_at');
-        $labs = (clone $released)->get(['lab_partner_id', 'lab_name'])->map(fn (LabReport $report) => $report->lab_partner_id ?? 'clinic:'.$report->lab_name)->unique()->count();
-
-        return [
-            'title' => 'Your care',
-            'cards' => [
-                $this->card(
-                    'protocol', 'Protocol items done today',
-                    $items->isEmpty() ? '—' : "{$done} of {$items->count()}",
-                    $items->isEmpty() ? 'Nothing to tick off today' : ($done === $items->count() ? 'All done for today' : 'Tick them off as you go'),
-                    route('my-protocols.index'),
-                ),
-                $this->card(
-                    'appointments', 'Upcoming appointments', (clone $upcoming)->count(),
-                    $next ? 'Next: '.$next->start_time->setTimezone($this->timezone)->format('D j M, H:i') : 'None booked',
-                    route('my-appointments.index'),
-                ),
-                $this->card(
-                    'results', 'Lab reports', (clone $released)->count(),
-                    $latest
-                        ? 'From '.$labs.' '.($labs === 1 ? 'lab' : 'labs').' · latest '.Carbon::parse($latest, 'UTC')->setTimezone($this->timezone)->format('j M Y')
-                        : 'None released yet',
-                    route('my-results.index'),
-                ),
-            ],
-        ];
+        // A linked patient's overview is their body map (see the dashboard
+        // controller) and the shortcuts; there are no summary cards.
+        return null;
     }
 
     /**

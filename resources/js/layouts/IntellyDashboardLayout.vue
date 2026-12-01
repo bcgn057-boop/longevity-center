@@ -8,7 +8,7 @@ defineProps<{
 </script>
 
 <template>
-    <div class="min-h-full bg-canvas text-ink rounded-card">
+    <div class="min-h-full rounded-card bg-white text-ink dark:bg-background">
         <div
             :class="
                 cn(

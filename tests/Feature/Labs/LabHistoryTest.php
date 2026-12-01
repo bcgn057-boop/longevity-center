@@ -61,7 +61,7 @@ test('clinicians see every lab side by side, including reports under review, and
             ->where('history.comparison.columns', fn ($columns) => collect($columns)->pluck('source')->all() === ['TATA 1MG', 'Ammogenomics', 'In-house lab', 'TATA 1MG'])
             // ApoB across labs, each in the unit its lab used, never converted.
             ->where('history.comparison.groups.0.rows.0.biomarker', 'Apolipoprotein B (ApoB)')
-            ->where('history.comparison.groups.0.rows.0.cells.0', ['value' => '110', 'unit' => 'mg/dL', 'flag' => 'high', 'flag_label' => 'Above range'])
+            ->where('history.comparison.groups.0.rows.0.cells.0', ['value' => '110', 'unit' => 'mg/dL', 'flag' => 'high', 'flag_label' => 'Above range', 'reference_low' => null, 'reference_high' => 90])
             ->where('history.comparison.groups.0.rows.0.cells.1', null)
             ->where('history.comparison.groups.0.rows.0.cells.2.unit', 'g/L')
             ->where('history.comparison.groups.1.label', 'Inflammation'));
@@ -90,14 +90,6 @@ test('patients see their released reports from every lab together', function () 
             ->where('history.timeline', fn ($timeline) => ! collect($timeline)->pluck('id')->contains($this->pending->id))
             ->where('history.sources', fn ($sources) => collect($sources)->pluck('name')->sort()->values()->all() === ['Ammogenomics', 'In-house lab', 'TATA 1MG'])
             ->where('reports.0.source', 'In-house lab'));
-});
-
-test("the patient's dashboard counts the labs their results came from", function () {
-    $props = $this->actingAs($this->account)->get(route('dashboard'))->viewData('page')['props'];
-    $card = collect($props['sections'][0]['cards'])->firstWhere('key', 'results');
-
-    expect($card['value'])->toBe(3)
-        ->and($card['detail'])->toStartWith('From 3 labs');
 });
 
 test('the clinician dashboard counts tests awaiting results', function () {

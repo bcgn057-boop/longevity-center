@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Assessments\BodyMapPresenter;
 use App\Dashboard\DashboardData;
 use App\Enums\AppointmentStatus;
 use App\Enums\AuditEvent;
@@ -38,8 +39,24 @@ class DashboardController extends Controller
             'inlinePanels' => $patient ? ['protocol', 'appointments'] : [],
             'protocolDetails' => $patient ? Inertia::optional(fn () => $this->protocolDetails($patient)) : null,
             'appointmentDetails' => $patient ? Inertia::optional(fn () => $this->appointmentDetails($patient, $request)) : null,
+            // The patient's own measurements and scores, loaded once the page is up.
+            'bodyMap' => $patient ? Inertia::optional(fn () => $this->bodyMap($patient)) : null,
             ...DashboardData::for($user),
         ]);
+    }
+
+    /**
+     * The patient's own measurements and scores, read-only.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function bodyMap(Patient $patient): array
+    {
+        $assessments = $patient->assessments()->get();
+
+        app(AuditLogger::class)->record(AuditEvent::AssessmentsViewed, auditable: $patient, metadata: ['context' => 'dashboard_body_map', 'results' => $assessments->count()]);
+
+        return BodyMapPresenter::metrics($assessments);
     }
 
     /**

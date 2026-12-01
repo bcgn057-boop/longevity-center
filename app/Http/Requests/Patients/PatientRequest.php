@@ -62,7 +62,7 @@ abstract class PatientRequest extends FormRequest
      */
     public function messages(): array
     {
-        $phone = 'Enter the phone number in international format, e.g. +14155550123.';
+        $phone = 'Enter a valid mobile number, e.g. +91 98765 43210.';
 
         return [
             'phone.regex' => $phone,
