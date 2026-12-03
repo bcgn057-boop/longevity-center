@@ -10,6 +10,8 @@ withDefaults(
         tone?: Tone;
         metric?: string | number;
         metricLabel?: string;
+        // A tighter card: less padding and smaller type.
+        compact?: boolean;
         class?: HTMLAttributes['class'];
     }>(),
     { tone: 'neutral' },
@@ -20,7 +22,8 @@ withDefaults(
     <section
         :class="
             cn(
-                'relative flex flex-col gap-3 overflow-hidden rounded-card p-card shadow-soft',
+                'relative flex flex-col overflow-hidden rounded-card shadow-soft',
+                compact ? 'gap-1.5 rounded-xl p-3.5' : 'gap-3 p-card',
                 toneSurface[tone],
                 $props.class,
             )
@@ -36,12 +39,12 @@ withDefaults(
         </div>
 
         <header class="relative flex items-start justify-between gap-2">
-            <h3 class="text-lg font-semibold tracking-tight">{{ title }}</h3>
+            <h3 :class="compact ? 'text-sm' : 'text-lg'" class="font-semibold tracking-tight">{{ title }}</h3>
             <slot name="action" />
         </header>
 
         <div v-if="metric !== undefined" class="relative flex flex-col">
-            <span class="text-3xl leading-none font-semibold">{{ metric }}</span>
+            <span :class="compact ? 'text-2xl' : 'text-3xl'" class="leading-none font-semibold">{{ metric }}</span>
             <span
                 v-if="metricLabel"
                 class="mt-1 text-[11px] font-medium tracking-wide uppercase opacity-70"

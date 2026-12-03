@@ -188,7 +188,7 @@ function selectTab(key: string): void {
 <template>
     <Head :title="patient.full_name" />
 
-    <div class="flex h-full flex-1 flex-col gap-8 p-4" :class="active === 'body-map' ? 'max-w-7xl' : 'max-w-5xl'">
+    <div class="flex h-full flex-1 flex-col gap-8 p-4" :class="active === 'body-map' ? 'max-w-7xl' : active === 'overview' ? 'max-w-6xl' : 'max-w-5xl'">
         <div class="flex flex-wrap items-start justify-between gap-4">
             <div>
                 <h1 class="text-xl font-semibold">{{ patient.full_name }}</h1>
@@ -289,40 +289,45 @@ function selectTab(key: string): void {
             aria-labelledby="tab-overview"
             class="space-y-8"
         >
-            <PatientDetails :patient="patient" />
+            <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+                <PatientDetails :patient="patient" :can-update="can.update" />
 
-            <section
-                v-if="can.manageConsent && consent && consent.length"
-                class="space-y-3"
-            >
-                <div>
-                    <h2 class="text-base font-medium">Reminder consent</h2>
-                    <p class="text-sm text-muted-foreground">
-                        In-app reminders need no consent. Email and WhatsApp are
-                        only used once the patient agrees.
-                    </p>
-                </div>
-                <ConsentCard
-                    v-for="channel in consent"
-                    :key="channel.channel"
-                    :consent="channel"
-                    :grant-url="
-                        recordConsent({
-                            patient: patient.id,
-                            channel: channel.channel,
-                        }).url
-                    "
-                    :withdraw-url="
-                        withdrawConsent({
-                            patient: patient.id,
-                            channel: channel.channel,
-                        }).url
-                    "
-                    field="confirmed"
-                    intro="Read this to the patient and record their answer:"
-                    checkbox-label="The patient has agreed to this wording."
-                />
-            </section>
+                <section
+                    v-if="can.manageConsent && consent && consent.length"
+                    class="space-y-4"
+                >
+                    <div>
+                        <h2 class="flex items-center gap-2 text-base font-semibold">
+                            Reminder consent
+                            <span class="rounded-md border bg-muted/50 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">Compliance</span>
+                        </h2>
+                        <p class="mt-1 text-xs text-muted-foreground">
+                            In-app reminders need no consent. Email and WhatsApp are
+                            only used once the patient agrees.
+                        </p>
+                    </div>
+                    <ConsentCard
+                        v-for="channel in consent"
+                        :key="channel.channel"
+                        :consent="channel"
+                        :grant-url="
+                            recordConsent({
+                                patient: patient.id,
+                                channel: channel.channel,
+                            }).url
+                        "
+                        :withdraw-url="
+                            withdrawConsent({
+                                patient: patient.id,
+                                channel: channel.channel,
+                            }).url
+                        "
+                        field="confirmed"
+                        intro="Read this to the patient and record their answer:"
+                        checkbox-label="The patient has agreed to this wording."
+                    />
+                </section>
+            </div>
         </div>
 
         <div

@@ -32,6 +32,7 @@ export type IntakeTabData = {
         }[];
         schema: Record<string, IntakeSection>;
         hasPortalAccount: boolean;
+        primary_physician: string | null;
     };
 };
 
@@ -77,8 +78,10 @@ const patientSections = Object.fromEntries(
                 <dt class="text-muted-foreground">Primary treating physician</dt>
                 <dd>
                     {{
+                        data.intake.primary_physician ??
                         data.intake.current?.answers.demographics
-                            ?.primary_physician ?? '—'
+                            ?.primary_physician ??
+                        '—'
                     }}
                 </dd>
             </div>

@@ -253,6 +253,24 @@ function show(item: IntakeField): string {
         : String(value);
 }
 
+const SCORE_KEYS: Record<string, string> = {
+    metabolic_score: 'Metabolic score',
+    inflammatory_score: 'Inflammatory score',
+    recovery_score: 'Recovery score',
+    liver_gut_score: 'Liver–gut axis score',
+    risk_score: 'Risk score',
+};
+
+const scoreCards = computed(() =>
+    Object.entries(SCORE_KEYS)
+        .filter(([key]) => props.form.clinical[key] !== undefined && props.form.clinical[key] !== '' && Number.isFinite(Number(props.form.clinical[key])))
+        .map(([key, label]) => ({ key, label, value: Number(props.form.clinical[key]) })),
+);
+
+// Everything the clinician recorded other than the five scores shown as cards.
+const otherFields = (block: { source: 'functional' | 'clinical'; keys: string[] }) =>
+    fieldsOf(block).filter((item) => props.form.clinical[item.key] !== undefined && !(item.key in SCORE_KEYS && scoreCards.value.some((card) => card.key === item.key)));
+
 const errors = () => data.errors as Record<string, string | undefined>;
 </script>
 
@@ -356,7 +374,10 @@ const errors = () => data.errors as Record<string, string | undefined>;
                             </span>
                             {{ step.title }}
                         </h3>
-                        <span class="ml-auto rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                        <span
+                            class="ml-auto rounded-full px-2 py-0.5 text-xs"
+                            :class="stepProgress(step.id).done > 0 ? 'bg-[#fbeee6] font-medium text-[#8a4a2b] dark:bg-[#d98862]/15 dark:text-[#f2b594]' : 'bg-muted text-muted-foreground'"
+                        >
                             {{ stepProgress(step.id).done }}/{{ stepProgress(step.id).total }} filled
                         </span>
                         <ChevronDown class="size-4 shrink-0 text-muted-foreground transition-transform" :class="{ 'rotate-180': isOpen(step.id) }" />
@@ -427,28 +448,40 @@ const errors = () => data.errors as Record<string, string | undefined>;
         </div>
     </form>
 
-    <section v-else class="space-y-4 rounded-lg border p-4">
-        <h3 class="text-base font-medium">Functional assessment and scoring</h3>
-        <div class="space-y-4 text-sm">
-            <p
-                v-if="Object.keys(form.clinical).length === 0"
-                class="text-muted-foreground"
-            >
-                Your clinician has not added your scores yet.
-            </p>
-            <template v-for="block in readOnlyBlocks" :key="block.title">
-                <dl
-                    v-if="fieldsOf(block).some((item) => form.clinical[item.key] !== undefined)"
-                    class="grid gap-x-6 gap-y-2 sm:grid-cols-2"
-                >
-                    <template v-for="item in fieldsOf(block)" :key="item.key">
-                        <div v-if="form.clinical[item.key] !== undefined">
-                            <dt class="text-muted-foreground">{{ item.label }}</dt>
-                            <dd class="whitespace-pre-line">{{ show(item) }}</dd>
-                        </div>
-                    </template>
-                </dl>
-            </template>
+    <section v-else class="space-y-4 rounded-xl border bg-card p-5 shadow-xs">
+        <div class="flex items-start gap-3">
+            <span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#fbeee6] text-[#d98862] dark:bg-[#d98862]/15">
+                <Activity class="size-[18px]" aria-hidden="true" />
+            </span>
+            <div>
+                <h3 class="leading-tight font-semibold">Functional assessment and scoring</h3>
+                <p class="mt-0.5 text-xs text-muted-foreground">Your clinician's scores, out of 100</p>
+            </div>
         </div>
+
+        <p v-if="Object.keys(form.clinical).length === 0" class="text-sm text-muted-foreground">
+            Your clinician has not added your scores yet.
+        </p>
+
+        <div v-if="scoreCards.length" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <div v-for="card in scoreCards" :key="card.key" class="rounded-lg border bg-muted/30 p-3">
+                <div class="text-xs text-muted-foreground">{{ card.label }}</div>
+                <div class="mt-1 text-2xl leading-none font-semibold tabular-nums">
+                    {{ card.value }} <span class="text-xs font-normal text-muted-foreground">/ 100</span>
+                </div>
+                <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
+                    <div class="h-full rounded-full bg-gradient-to-r from-[#f2b594] to-[#d98862]" :style="{ width: `${Math.min(100, Math.max(0, card.value))}%` }" />
+                </div>
+            </div>
+        </div>
+
+        <template v-for="block in readOnlyBlocks" :key="block.title">
+            <dl v-if="otherFields(block).length" class="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                <div v-for="item in otherFields(block)" :key="item.key" class="rounded-lg border bg-muted/30 px-3 py-2.5" :class="item.type === 'textarea' && 'sm:col-span-2 lg:col-span-3'">
+                    <dt class="text-xs text-muted-foreground">{{ item.label }}</dt>
+                    <dd class="mt-0.5 text-sm font-semibold whitespace-pre-line">{{ show(item) }}</dd>
+                </div>
+            </dl>
+        </template>
     </section>
 </template>

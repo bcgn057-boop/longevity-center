@@ -126,6 +126,7 @@ export type LabRequisitionRow = {
     lab_partner: { id: number; name: string };
     tests: string[];
     instructions: string | null;
+    report_id: number | null;
     status: 'ordered' | 'reported' | 'cancelled';
     status_label: string;
     ordered_by: string | null;

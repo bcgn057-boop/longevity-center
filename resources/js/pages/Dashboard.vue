@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
+import { Building2, ChartColumn, FlaskConical, HeartPulse, ShieldCheck, Sun } from '@lucide/vue';
 import { computed, onMounted, ref } from 'vue';
+import type { Component } from 'vue';
 import ColumnChart from '@/components/dashboard/ColumnChart.vue';
 import BodyMapTab from '@/components/patients/BodyMapTab.vue';
 import { dashboardIcons } from '@/components/dashboard/icons';
@@ -136,8 +138,17 @@ function tick(item: NonNullable<typeof props.protocolDetails>[number]): void {
     );
 }
 
-const cardTones: CardTone[] = ['yellow', 'pink', 'lime', 'blue'];
-const toneAt = (index: number): CardTone => cardTones[index % cardTones.length];
+// Every card shares the warm peach surface.
+const toneAt = (_index: number): CardTone => 'yellow';
+
+// An icon for each section heading.
+const sectionIcons: Record<string, Component> = {
+    'Your day': Sun,
+    'Clinic today': Building2,
+    'Your care': HeartPulse,
+    'Lab work': FlaskConical,
+};
+const sectionIcon = (title: string): Component => sectionIcons[title] ?? (title.startsWith('Compliance') ? ShieldCheck : ChartColumn);
 
 // Calendar view state, starting on the clinic's today.
 const [todayYear, todayMonth] = props.today.split('-').map(Number);
@@ -178,9 +189,13 @@ function shiftMonth(delta: number) {
         <section
             v-for="section in sections"
             :key="section.title"
-            class="space-y-4"
+            class="space-y-3"
+            :class="inlinePanels.length === 0 && 'rounded-xl border border-[#f2d3c1] bg-[#fbeee6]/60 p-4 dark:border-[#5a3a28] dark:bg-[#3a2418]/30'"
         >
-            <h2 class="text-sm font-semibold tracking-wide text-ink-muted uppercase">
+            <h2 class="flex items-center gap-2 text-sm font-semibold tracking-wide text-ink-muted uppercase">
+                <span class="flex size-6 items-center justify-center rounded-md bg-[#fbeee6] text-[#d98862] dark:bg-[#d98862]/15">
+                    <component :is="sectionIcon(section.title)" class="size-3.5" aria-hidden="true" />
+                </span>
                 {{ section.title }}
             </h2>
             <p
@@ -190,7 +205,7 @@ function shiftMonth(delta: number) {
                 {{ section.empty }}
             </p>
             <template v-else>
-                <div class="grid auto-rows-fr gap-card-gap sm:grid-cols-2 2xl:grid-cols-4">
+                <div class="grid auto-rows-fr gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                     <component
                         :is="inlinePanels.includes(card.key) ? 'button' : card.href ? Link : 'div'"
                         v-for="(card, index) in section.cards"
@@ -205,6 +220,7 @@ function shiftMonth(delta: number) {
                             :title="card.label"
                             :tone="toneAt(index)"
                             :metric="card.value"
+                            compact
                             class="h-full transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-soft-lg motion-reduce:transition-none motion-reduce:group-hover:translate-y-0"
                             :class="openPanel === card.key && 'ring-2 ring-ink'"
                         >
@@ -212,7 +228,7 @@ function shiftMonth(delta: number) {
                                 <component
                                     :is="dashboardIcons[card.key]"
                                     v-if="dashboardIcons[card.key]"
-                                    class="size-5 opacity-70"
+                                    class="size-4 opacity-70"
                                     aria-hidden="true"
                                 />
                             </template>
@@ -321,7 +337,7 @@ function shiftMonth(delta: number) {
 
                 <div
                     v-if="section.charts?.length"
-                    class="grid gap-card-gap"
+                    class="grid gap-3"
                     :class="section.charts.length >= 3 ? 'md:grid-cols-3' : 'md:grid-cols-2'"
                 >
                     <DashboardStatCard
@@ -329,6 +345,7 @@ function shiftMonth(delta: number) {
                         :key="chart.key"
                         :title="chart.title"
                         tone="neutral"
+                        compact
                     >
                         <template #action>
                             <component
@@ -344,7 +361,7 @@ function shiftMonth(delta: number) {
                         </p>
                         <ColumnChart
                             :chart="chart"
-                            :height="section.charts.length >= 3 ? 72 : 120"
+                            :height="section.charts.length >= 3 ? 56 : 80"
                         />
                     </DashboardStatCard>
                 </div>

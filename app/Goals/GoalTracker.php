@@ -88,7 +88,7 @@ class GoalTracker
         $zone = (string) config('clinic.timezone');
 
         return $patient->trackedGoals()
-            ->with(['checkins' => fn ($query) => $query->latest('id')->with('author:id,name')])
+            ->with(['author:id,name', 'checkins' => fn ($query) => $query->latest('id')->with('author:id,name')])
             ->latest('id')
             ->get()
             ->map(fn (PatientGoal $goal) => [
@@ -98,6 +98,7 @@ class GoalTracker
                 'status' => $goal->status->value,
                 'status_label' => $goal->status->label(),
                 'progress' => $goal->progress,
+                'created_by' => $goal->author?->name,
                 'registered_on' => $goal->created_at?->copy()->timezone($zone)->toDateString(),
                 'started_on' => $goal->started_on->toDateString(),
                 'target_date' => $goal->target_date?->toDateString(),

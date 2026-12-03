@@ -68,6 +68,14 @@ class PatientGoal extends Model
     }
 
     /**
+     * @return BelongsTo<User, $this>
+     */
+    public function author(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /**
      * @return HasMany<PatientGoalCheckin, $this>
      */
     public function checkins(): HasMany

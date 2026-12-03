@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
+import { Eye, Mail, MessageCircle, TriangleAlert } from '@lucide/vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -33,22 +34,38 @@ function withdraw(): void {
 </script>
 
 <template>
-    <div class="space-y-3 rounded-lg border p-4 text-sm">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-                <div class="font-medium">{{ consent.label }} reminders</div>
-                <div class="text-muted-foreground">
-                    {{ consent.destination ?? 'No address on record' }}
+    <div class="space-y-4 rounded-xl border bg-card p-5 text-sm shadow-xs">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="flex items-start gap-3">
+                <span
+                    class="flex size-9 shrink-0 items-center justify-center rounded-lg"
+                    :class="consent.channel === 'mail' ? 'bg-[#fbeee6] text-[#d98862] dark:bg-[#d98862]/15' : 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-300'"
+                >
+                    <Mail v-if="consent.channel === 'mail'" class="size-[18px]" aria-hidden="true" />
+                    <MessageCircle v-else class="size-[18px]" aria-hidden="true" />
+                </span>
+                <div>
+                    <div class="leading-tight font-semibold">{{ consent.label }} reminders</div>
+                    <div class="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                        {{ consent.destination ?? 'No address on record' }}
+                        <Eye v-if="consent.destination" class="size-3.5" aria-hidden="true" />
+                    </div>
                 </div>
             </div>
             <span
-                class="rounded-full px-2 py-0.5 text-xs"
+                class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium"
                 :class="
                     consent.active && !consent.destination_changed
-                        ? 'bg-primary/10 text-primary'
-                        : 'bg-muted text-muted-foreground'
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300'
+                        : consent.destination_changed
+                          ? 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300'
+                          : 'bg-muted text-muted-foreground'
                 "
             >
+                <span
+                    class="size-1.5 rounded-full"
+                    :class="consent.active && !consent.destination_changed ? 'bg-emerald-500' : consent.destination_changed ? 'bg-amber-500' : 'bg-stone-400'"
+                />
                 {{
                     consent.active
                         ? consent.destination_changed
@@ -67,18 +84,24 @@ function withdraw(): void {
             }}, wording version {{ consent.consent_version }}).
         </p>
 
-        <p v-if="consent.destination_changed" class="text-xs text-destructive">
-            The
-            {{ consent.channel === 'mail' ? 'email address' : 'phone number' }}
-            has changed since consent was given. Nothing is sent until consent
-            is given again for the new address.
+        <p
+            v-if="consent.destination_changed"
+            class="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+        >
+            <TriangleAlert class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            <span>
+                The
+                {{ consent.channel === 'mail' ? 'email address' : 'phone number' }}
+                has changed since consent was given. Nothing is sent until
+                consent is given again for the new address.
+            </span>
         </p>
 
         <template v-if="!consent.active || consent.destination_changed">
             <p v-if="intro" class="text-xs text-muted-foreground">
                 {{ intro }}
             </p>
-            <blockquote class="border-l-2 pl-3 text-muted-foreground">
+            <blockquote class="rounded-r-lg border-l-4 border-amber-300 bg-muted/40 px-3.5 py-3 text-xs leading-relaxed text-muted-foreground">
                 {{ consent.wording }}
             </blockquote>
             <div class="flex items-start gap-2">
@@ -91,23 +114,26 @@ function withdraw(): void {
                 </Label>
             </div>
             <InputError :message="grantForm.errors[field]" />
+        </template>
+
+        <div class="flex flex-wrap gap-2">
             <Button
+                v-if="!consent.active || consent.destination_changed"
                 size="sm"
                 :disabled="grantForm.processing || !consent.destination"
                 @click="grant"
             >
                 Turn on {{ consent.label }} reminders
             </Button>
-        </template>
-
-        <Button
-            v-if="consent.active"
-            variant="outline"
-            size="sm"
-            :disabled="withdrawForm.processing"
-            @click="withdraw"
-        >
-            Turn off {{ consent.label }} reminders
-        </Button>
+            <Button
+                v-if="consent.active"
+                variant="outline"
+                size="sm"
+                :disabled="withdrawForm.processing"
+                @click="withdraw"
+            >
+                Turn off {{ consent.label }} reminders
+            </Button>
+        </div>
     </div>
 </template>

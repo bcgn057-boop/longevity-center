@@ -28,6 +28,7 @@ final class LabRequisitionPresenter
             'lab_partner' => ['id' => $requisition->labPartner->id, 'name' => $requisition->labPartner->name],
             'tests' => $requisition->testLabels(),
             'instructions' => $requisition->instructions,
+            'report_id' => $requisition->relationLoaded('reports') ? $requisition->reports->sortByDesc('id')->first()?->id : null,
             'status' => $requisition->status->value,
             'status_label' => $requisition->status->label(),
             'ordered_by' => $requisition->orderer?->name,

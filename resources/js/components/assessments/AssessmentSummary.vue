@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ChevronDown } from '@lucide/vue';
 import { computed } from 'vue';
 import { Badge } from '@/components/ui/badge';
 import type { AssessmentEntry } from '@/types';
@@ -21,32 +22,52 @@ function byGroup<T extends { group: string }>(items: T[]): [string, T[]][] {
     );
 }
 
-// Entries arrive newest first; keep that order, grouped under their year.
-const historyYears = computed(() => {
-    const years = new Map<string, AssessmentEntry[]>();
+const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+// "1 Dec 2026, 08:00" -> "December 2026".
+function monthOf(entry: AssessmentEntry): string {
+    const match = entry.recorded_at.match(/^\d+\s+(\w+)\s+(\d{4})/);
+    const full = match ? months.find((name) => name.startsWith(match[1])) : undefined;
+
+    return match && full ? `${full} ${match[2]}` : entry.year;
+}
+
+// Entries arrive newest first; keep that order, grouped under their month.
+const historyMonths = computed(() => {
+    const groups = new Map<string, AssessmentEntry[]>();
 
     for (const entry of props.history) {
-        years.set(entry.year, [...(years.get(entry.year) ?? []), entry]);
+        const month = monthOf(entry);
+        groups.set(month, [...(groups.get(month) ?? []), entry]);
     }
 
-    return [...years.entries()];
+    return [...groups.entries()];
 });
 </script>
 
 <template>
     <div class="space-y-8">
         <section v-if="history.length" class="space-y-4">
-            <h2 class="text-base font-medium">History</h2>
+            <details class="group space-y-4">
+                <summary class="flex cursor-pointer list-none items-center gap-2 text-base font-medium [&::-webkit-details-marker]:hidden">
+                    History
+                    <span class="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{{ history.length }}</span>
+                    <ChevronDown class="size-4 text-muted-foreground transition-transform group-open:rotate-180" />
+                </summary>
 
-            <div v-for="[year, entries] in historyYears" :key="year" class="space-y-2">
-                <h3 class="text-sm font-semibold text-muted-foreground">
-                    {{ year }}
-                </h3>
+            <div class="mt-4 space-y-3">
+            <details v-for="([month, entries], monthIndex) in historyMonths" :key="month" class="group/month" :open="monthIndex === 0">
+                <summary class="flex cursor-pointer list-none items-center gap-2 py-1 text-sm font-semibold text-muted-foreground [&::-webkit-details-marker]:hidden">
+                    {{ month }}
+                    <span class="rounded-full bg-muted px-2 py-0.5 text-xs font-medium">{{ entries.length }}</span>
+                    <ChevronDown class="size-4 transition-transform group-open/month:rotate-180" />
+                </summary>
+                <div class="mt-2 space-y-2">
                 <details
-                    v-for="(entry, index) in entries"
+                    v-for="entry in entries"
                     :key="entry.id"
                     class="rounded-lg border"
-                    :open="year === historyYears[0][0] && index === 0"
+                    
                 >
                     <summary
                         class="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm"
@@ -105,11 +126,14 @@ const historyYears = computed(() => {
                         </p>
                     </div>
                 </details>
+                </div>
+            </details>
             </div>
             <p class="text-xs text-muted-foreground">
                 Each time the assessment is saved, a new entry is added with the
                 date and time. Earlier entries are never changed.
             </p>
+            </details>
         </section>
     </div>
 </template>

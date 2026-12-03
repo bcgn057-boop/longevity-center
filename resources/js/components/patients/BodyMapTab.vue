@@ -40,11 +40,16 @@ const regions: Record<string, (typeof filters)[number][]> = {
     walk_6min_m: ['Lower body', 'Cardio'],
 };
 
+// These are on the body figure; click one there to see its trend.
+const onFigure = ['height_cm', 'weight_kg', 'waist_cm', 'bmi'];
+const shownSections = sections.filter((section) => section.group !== 'Strength and mobility');
+
 const cards = (group: string) =>
     props.metrics.filter(
         (metric) =>
             metric.group === group &&
             !props.hidden?.includes(metric.key) &&
+            !onFigure.includes(metric.key) &&
             (group !== 'Strength and mobility' || filter.value === 'All' || regions[metric.key]?.includes(filter.value)),
     );
 
@@ -115,7 +120,7 @@ function select(key: string): void {
 
         <div v-else class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
             <div class="space-y-5">
-                <section v-for="section in sections" :key="section.group" class="space-y-3">
+                <section v-for="section in shownSections" :key="section.group" class="space-y-3">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <h2 class="flex items-center gap-2 text-sm font-semibold tracking-wide uppercase">
                             <span class="size-2 rounded-full" :class="section.dot" />

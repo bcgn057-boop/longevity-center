@@ -15,6 +15,7 @@ export type Goal = {
     status: GoalStatus;
     status_label: string;
     progress: number;
+    created_by: string | null;
     registered_on: string | null;
     started_on: string;
     target_date: string | null;

@@ -271,10 +271,17 @@ class PatientController extends Controller
             $this->audit->record(AuditEvent::IntakeViewed, auditable: $current, metadata: ['patient_id' => $patient->id]);
         }
 
+        // The newest answer given on any of the patient's forms, so a later
+        // form that fills it in again replaces the earlier one.
+        $physician = $forms
+            ->map(fn (PatientIntakeForm $form) => trim((string) (($form->demographics ?? [])['primary_physician'] ?? '')))
+            ->first(fn (string $name) => $name !== '');
+
         return [
             'latest' => AssessmentPresenter::latest($assessments),
             'history' => AssessmentPresenter::history($assessments, showRecorder: true),
             'intake' => [
+                'primary_physician' => $physician,
                 'current' => $current ? IntakePresenter::form($current) : null,
                 'previous' => $forms->skip(1)->map(fn (PatientIntakeForm $form) => [
                     'id' => $form->id,
@@ -311,7 +318,7 @@ class PatientController extends Controller
     {
         return LabRequisition::query()
             ->where('patient_id', $patient->id)
-            ->with(['patient', 'labPartner', 'orderer:id,name'])
+            ->with(['patient', 'labPartner', 'orderer:id,name', 'reports:id,lab_requisition_id'])
             ->latest()
             ->limit(50)
             ->get()

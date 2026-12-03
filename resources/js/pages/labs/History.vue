@@ -26,7 +26,7 @@ defineOptions({
 
     <div class="flex h-full max-w-7xl flex-1 flex-col gap-6 p-4">
         <div>
-            <h1 class="text-xl font-semibold">Lab history</h1>
+            <h1 class="text-2xl font-semibold tracking-tight">Lab history</h1>
             <p class="text-sm">
                 <Link
                     :href="showPatient(patient.id)"

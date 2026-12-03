@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Plus, Trash2 } from '@lucide/vue';
 import { computed } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -59,7 +60,7 @@ function removeRow(index: number): void {
 
 <template>
     <div class="space-y-3">
-        <div class="overflow-x-auto rounded-lg border">
+        <div class="overflow-x-auto rounded-xl border bg-card shadow-xs">
             <table class="w-full min-w-[56rem] text-left text-sm">
                 <thead class="border-b bg-muted/50">
                     <tr>
@@ -70,7 +71,7 @@ function removeRow(index: number): void {
                             Lab range (low – high)
                         </th>
                         <th class="px-2 py-2 font-medium">Comment</th>
-                        <th class="w-10 px-2 py-2"></th>
+                        <th class="w-16 px-2 py-2 text-right font-medium">Action</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -171,7 +172,7 @@ function removeRow(index: number): void {
                                 :aria-label="`Remove row ${index + 1}`"
                                 @click="removeRow(index)"
                             >
-                                ×
+                                <Trash2 class="size-4" />
                             </Button>
                         </td>
                     </tr>
@@ -186,12 +187,8 @@ function removeRow(index: number): void {
                 :disabled="rows.length >= MAX_ROWS"
                 @click="addRow"
             >
-                Add row
+                <Plus class="size-4" /> Add row
             </Button>
-            <span class="text-xs text-muted-foreground">
-                Enter values exactly as the lab reported them, e.g. 5.4 or
-                &lt;0.5. Units are never converted.
-            </span>
         </div>
         <InputError :message="errors.results" />
     </div>

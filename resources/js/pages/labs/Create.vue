@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { ref, watch } from 'vue';
+import { Building2, CalendarDays, Clock, EyeOff, FileText, FlaskConical, StickyNote, Tag, UploadCloud, X } from '@lucide/vue';
+import { computed, ref, watch } from 'vue';
 import InputError from '@/components/InputError.vue';
 import ResultRowsEditor from '@/components/labs/ResultRowsEditor.vue';
 import { Button } from '@/components/ui/button';
@@ -90,8 +91,46 @@ function choose(patient: PatientOption | null): void {
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
 const attachmentError = ref<string | null>(null);
 
+const fileInput = ref<HTMLInputElement | null>(null);
+const dragging = ref(false);
+
 function chooseAttachment(event: Event): void {
-    const file = (event.target as HTMLInputElement).files?.[0] ?? null;
+    setAttachment((event.target as HTMLInputElement).files?.[0] ?? null);
+}
+
+function dropAttachment(event: DragEvent): void {
+    dragging.value = false;
+    setAttachment(event.dataTransfer?.files?.[0] ?? null);
+}
+
+function clearAttachment(): void {
+    setAttachment(null);
+
+    if (fileInput.value) {
+        fileInput.value.value = '';
+    }
+}
+
+const sizeLabel = (bytes: number) =>
+    bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+
+const initials = (name: string) =>
+    name
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((part) => part[0].toUpperCase())
+        .join('');
+
+const cancelHref = computed(() => (props.requiresRequisition ? requisitionsIndex() : index()));
+
+function setAttachment(file: File | null): void {
+    if (file && file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+        attachmentError.value = 'Choose a PDF file.';
+        form.attachment = null;
+
+        return;
+    }
 
     // Checked here for a quick answer; the server checks again.
     attachmentError.value =
@@ -113,36 +152,46 @@ const errors = (): Record<string, string | undefined> =>
     <Head title="Enter lab report" />
 
     <form
-        class="flex h-full max-w-6xl flex-1 flex-col gap-8 p-4"
+        class="flex h-full max-w-6xl flex-1 flex-col gap-6 p-4"
         @submit.prevent="submit"
     >
-        <h1 class="text-xl font-semibold">Enter lab report</h1>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h1 class="text-2xl font-semibold tracking-tight">Enter lab report</h1>
+            <div class="flex gap-2">
+                <Button type="button" variant="outline" as-child>
+                    <Link :href="cancelHref">Cancel</Link>
+                </Button>
+                <Button type="submit" :disabled="form.processing || (requiresRequisition && !requisition)">
+                    Save &amp; send for review
+                </Button>
+            </div>
+        </div>
 
-        <section
-            v-if="requisition"
-            class="space-y-1 rounded-lg border p-4 text-sm"
-        >
-            <div class="font-medium">
-                Requisition #{{ requisition.id }} ·
-                {{ requisition.lab_partner.name }}
-            </div>
-            <div>
-                {{ requisition.patient.full_name }}
-                <span class="ml-1 font-mono text-xs text-muted-foreground">
-                    {{ requisition.patient.medical_record_number }}
+        <section v-if="requisition" class="grid gap-4 rounded-xl border bg-card p-5 shadow-xs sm:grid-cols-2">
+            <div class="space-y-3">
+                <span class="inline-flex items-center gap-1.5 rounded-full bg-[#fbeee6] px-3 py-1 text-xs font-medium text-[#8a4a2b] dark:bg-[#d98862]/15 dark:text-[#f2b594]">
+                    <Tag class="size-3.5" /> Requisition #{{ requisition.id }} · {{ requisition.lab_partner.name }}
                 </span>
+                <div class="flex items-center gap-3">
+                    <span class="flex size-11 items-center justify-center rounded-full bg-muted text-sm font-semibold">
+                        {{ initials(requisition.patient.full_name) }}
+                    </span>
+                    <div>
+                        <div class="font-semibold">{{ requisition.patient.full_name }}</div>
+                        <div class="font-mono text-xs text-muted-foreground">{{ requisition.patient.medical_record_number }}</div>
+                    </div>
+                </div>
             </div>
-            <div class="text-muted-foreground">
-                {{ requisition.tests.join(', ') }}
+            <div class="flex items-center gap-3 sm:justify-self-start">
+                <span class="flex size-11 items-center justify-center rounded-lg bg-[#fbeee6] text-[#d98862] dark:bg-[#d98862]/15">
+                    <FlaskConical class="size-5" />
+                </span>
+                <div>
+                    <div class="font-semibold">{{ requisition.tests.join(', ') }}</div>
+                    <div v-if="requisition.instructions" class="text-sm text-muted-foreground">{{ requisition.instructions }}</div>
+                </div>
             </div>
-            <div v-if="requisition.instructions" class="text-muted-foreground">
-                {{ requisition.instructions }}
-            </div>
-            <InputError
-                :message="
-                    form.errors.lab_requisition_id ?? form.errors.patient_id
-                "
-            />
+            <InputError :message="form.errors.lab_requisition_id ?? form.errors.patient_id" />
         </section>
 
         <section v-else-if="requiresRequisition" class="space-y-2">
@@ -237,82 +286,101 @@ const errors = (): Record<string, string | undefined> =>
         <section class="grid gap-4 sm:grid-cols-3">
             <div class="grid gap-2">
                 <Label for="collected_date">Collected on</Label>
-                <Input
-                    id="collected_date"
-                    v-model="form.collected_date"
-                    type="date"
-                    :max="now.date"
-                    required
-                />
+                <div class="relative">
+                    <CalendarDays class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input id="collected_date" v-model="form.collected_date" type="date" :max="now.date" required class="pl-9" />
+                </div>
                 <InputError :message="form.errors.collected_date" />
             </div>
             <div class="grid gap-2">
                 <Label for="collected_time">At ({{ timezone }})</Label>
-                <Input
-                    id="collected_time"
-                    v-model="form.collected_time"
-                    type="time"
-                    required
-                />
+                <div class="relative">
+                    <Clock class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input id="collected_time" v-model="form.collected_time" type="time" required class="pl-9" />
+                </div>
                 <InputError :message="form.errors.collected_time" />
             </div>
             <div class="grid gap-2">
                 <Label for="lab_name">Lab (optional)</Label>
-                <Input id="lab_name" v-model="form.lab_name" maxlength="120" />
+                <div class="relative">
+                    <Building2 class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input id="lab_name" v-model="form.lab_name" maxlength="120" placeholder="Enter lab name (e.g. Biocogniz)" class="pl-9" />
+                </div>
                 <InputError :message="form.errors.lab_name" />
             </div>
             <div class="grid gap-2 sm:col-span-3">
                 <Label for="notes">Notes (optional)</Label>
-                <Input
-                    id="notes"
-                    v-model="form.notes"
-                    maxlength="2000"
-                    placeholder="e.g. Patient was not fasting"
-                />
+                <div class="relative">
+                    <StickyNote class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input id="notes" v-model="form.notes" maxlength="2000" placeholder="e.g. Patient was not fasting" class="pl-9" />
+                </div>
                 <InputError :message="form.errors.notes" />
             </div>
             <div class="grid gap-2 sm:col-span-3">
                 <Label for="attachment">Original report (PDF, optional)</Label>
-                <Input
+                <input
                     id="attachment"
+                    ref="fileInput"
                     type="file"
                     accept=".pdf,application/pdf"
+                    class="sr-only"
                     aria-describedby="attachment-help"
-                    class="cursor-pointer file:mr-3 file:cursor-pointer"
                     @change="chooseAttachment"
                 />
-                <p id="attachment-help" class="text-xs text-muted-foreground">
-                    Up to 10 MB. Stored encrypted and only available to lab
-                    staff, doctors and practitioners.
-                </p>
-                <InputError
-                    :message="attachmentError ?? form.errors.attachment"
-                />
+                <div
+                    class="flex items-center gap-4 rounded-xl border-2 border-dashed p-4 transition-colors"
+                    :class="dragging ? 'border-[#d98862] bg-[#fbeee6]/60' : 'border-border'"
+                    @dragover.prevent="dragging = true"
+                    @dragleave="dragging = false"
+                    @drop.prevent="dropAttachment"
+                >
+                    <span class="flex size-11 shrink-0 items-center justify-center rounded-lg bg-[#fbeee6] text-[#d98862] dark:bg-[#d98862]/15">
+                        <FileText v-if="form.attachment" class="size-5" />
+                        <UploadCloud v-else class="size-5" />
+                    </span>
+                    <div v-if="form.attachment" class="min-w-0 flex-1 text-sm">
+                        <div class="truncate font-medium">{{ form.attachment.name }}</div>
+                        <div class="text-xs text-muted-foreground">{{ sizeLabel(form.attachment.size) }}</div>
+                    </div>
+                    <div v-else class="flex-1 text-sm">
+                        <div>
+                            Drag &amp; drop PDF here, or
+                            <button type="button" class="font-medium text-[#8a4a2b] underline underline-offset-4 dark:text-[#f2b594]" @click="fileInput?.click()">browse files</button>
+                        </div>
+                        <p id="attachment-help" class="text-xs text-muted-foreground">
+                            Up to 10 MB · Stored encrypted and only available to lab staff, doctors and practitioners.
+                        </p>
+                    </div>
+                    <Button v-if="form.attachment" type="button" variant="ghost" size="sm" aria-label="Remove file" @click="clearAttachment">
+                        <X class="size-4" />
+                    </Button>
+                </div>
+                <InputError :message="attachmentError ?? form.errors.attachment" />
             </div>
         </section>
 
         <section class="space-y-3">
-            <h2 class="text-base font-medium">Results</h2>
-            <ResultRowsEditor
-                v-model="form.results"
-                :catalog="catalog"
-                :errors="errors()"
-            />
+            <div>
+                <h2 class="text-lg font-semibold">Results</h2>
+                <p class="text-sm text-muted-foreground">
+                    Enter values exactly as the lab reported them, e.g. 5.4 or &lt;0.5. Units are never converted.
+                </p>
+            </div>
+            <ResultRowsEditor v-model="form.results" :catalog="catalog" :errors="errors()" />
         </section>
 
-        <div class="flex items-center gap-3">
-            <Button
-                type="submit"
-                :disabled="
-                    form.processing || (requiresRequisition && !requisition)
-                "
-            >
-                Save and send for review
-            </Button>
-            <span class="text-xs text-muted-foreground">
-                The patient sees nothing until a doctor or practitioner releases
-                the report.
+        <div class="sticky bottom-0 -mx-4 mt-auto flex flex-wrap items-center justify-between gap-3 border-t bg-background px-4 py-3">
+            <span class="flex items-center gap-2 rounded-md bg-muted/60 px-3 py-1.5 text-xs text-muted-foreground">
+                <EyeOff class="size-4" /> The patient sees nothing until a doctor or practitioner releases the report.
             </span>
+            <div class="flex gap-2">
+                <Button type="button" variant="outline" as-child>
+                    <Link :href="cancelHref">Cancel</Link>
+                </Button>
+                <Button type="submit" :disabled="form.processing || (requiresRequisition && !requisition)">
+                    Save and send for review
+                </Button>
+            </div>
         </div>
     </form>
 </template>

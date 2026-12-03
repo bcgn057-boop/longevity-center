@@ -33,12 +33,12 @@ class LabRequisitionController extends Controller
         $filters = $request->validate([
             'status' => ['nullable', Rule::in(['all', ...array_column(LabRequisitionStatus::cases(), 'value')])],
         ]);
-        $status = $filters['status'] ?? LabRequisitionStatus::Ordered->value;
+        $status = $filters['status'] ?? 'all';
         $user = $this->user($request);
 
         $requisitions = LabRequisition::query()
             ->visibleTo($user)
-            ->with(['patient', 'labPartner', 'orderer:id,name'])
+            ->with(['patient', 'labPartner', 'orderer:id,name', 'reports:id,lab_requisition_id'])
             ->when($status !== 'all', fn ($query) => $query->where('status', $status))
             ->latest()
             ->limit(200)

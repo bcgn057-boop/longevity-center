@@ -70,8 +70,7 @@ const patientSections = computed(() =>
             :schema="schema"
         />
 
-        <template v-else>
-            <IntakeSummary :schema="patientSections" :answers="form.answers" />
+        <div v-else class="space-y-6" :class="mode === 'patient' && 'rounded-2xl border border-[#f2d3c1] bg-[#fbeee6]/60 p-6 dark:border-[#5a3a28] dark:bg-[#3a2418]/30'">
             <AssessmentSection
                 v-if="schema.clinical && Object.keys(form.clinical).length"
                 :form="form"
@@ -79,6 +78,7 @@ const patientSections = computed(() =>
                 :scoring="schema.clinical"
                 :editable="false"
             />
+            <IntakeSummary :schema="patientSections" :answers="form.answers" />
             <Link
                 v-if="mode === 'patient'"
                 :href="myIntakeIndex()"
@@ -86,6 +86,6 @@ const patientSections = computed(() =>
             >
                 All your intake & assessment forms
             </Link>
-        </template>
+        </div>
     </div>
 </template>

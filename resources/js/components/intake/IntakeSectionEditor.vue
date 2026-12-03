@@ -81,7 +81,10 @@ function sectionErrors(): string[] {
                 </span>
                 {{ section.title }}
             </h3>
-            <span class="ml-auto rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+            <span
+                class="ml-auto rounded-full px-2 py-0.5 text-xs"
+                :class="done > 0 ? 'bg-[#fbeee6] font-medium text-[#8a4a2b] dark:bg-[#d98862]/15 dark:text-[#f2b594]' : 'bg-muted text-muted-foreground'"
+            >
                 {{ done }}/{{ total }} filled
             </span>
             <ChevronDown class="size-4 shrink-0 text-muted-foreground transition-transform" :class="{ 'rotate-180': open }" />

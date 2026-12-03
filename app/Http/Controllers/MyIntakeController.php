@@ -51,10 +51,11 @@ class MyIntakeController extends Controller
         return Inertia::render('intake/Mine', [
             'linked' => $patient instanceof Patient,
             'forms' => $patient instanceof Patient
-                ? $patient->intakeForms()->get()->map(fn (PatientIntakeForm $form) => [
+                ? $patient->intakeForms()->with('doctor:id,name')->get()->map(fn (PatientIntakeForm $form) => [
                     'id' => $form->id,
                     'status' => $form->status->value,
                     'status_label' => $form->status->label(),
+                    'doctor' => $form->doctor?->name,
                     'sent_at' => $form->sent_at?->copy()->setTimezone((string) config('clinic.timezone'))->format('D j M Y'),
                     'submitted_at' => $form->submitted_at?->copy()->setTimezone((string) config('clinic.timezone'))->format('D j M Y'),
                 ])->all()
