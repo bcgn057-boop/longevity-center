@@ -325,3 +325,20 @@ test('lab staff and admins get their own overview', function () {
         ->and($admin['stats'])->toHaveCount(3)
         ->and($admin['feature']['title'])->toBe('Administration');
 });
+
+test('a linked patient gets their own overview with only their own figures', function () {
+    $user = userWithRole(UserRole::Patient);
+    $patient = Patient::factory()->create(['user_id' => $user->id]);
+    Appointment::factory()->for($patient)->create([
+        'start_time' => Carbon::parse('2026-10-13 09:00:00', 'UTC'),
+        'end_time' => Carbon::parse('2026-10-13 09:30:00', 'UTC'),
+    ]);
+    Appointment::factory()->create(['start_time' => Carbon::parse('2026-10-13 10:00:00', 'UTC'), 'end_time' => Carbon::parse('2026-10-13 10:30:00', 'UTC')]);
+
+    $overview = dashboardFor($user)['page']['overview'];
+
+    expect($overview['kind'])->toBe('patient')
+        ->and($overview['spark'])->toBeNull()
+        ->and($overview['stats'][1]['value'])->toBe(1)
+        ->and($overview['feature']['title'])->toBe('My results');
+});

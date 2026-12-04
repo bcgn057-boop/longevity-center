@@ -165,6 +165,10 @@ final class DashboardData
             return $this->staffOverview();
         }
 
+        if ($user->can('access-patient-portal') && $user->patient instanceof Patient) {
+            return $this->patientOverview($user->patient);
+        }
+
         return null;
     }
 
@@ -278,6 +282,39 @@ final class DashboardData
                 'text' => "HOMA-IR, free testosterone, LDL, iron profile and more, filled in from a patient's latest labs.",
                 'button' => 'Open calculators',
                 'href' => route('patients.index'),
+            ],
+        ];
+    }
+
+    /**
+     * A patient's own home: their banner, three figures and their own visits.
+     *
+     * @return array<string, mixed>
+     */
+    private function patientOverview(Patient $patient): array
+    {
+        $mine = fn () => Appointment::query()->where('patient_id', $patient->id);
+        $upcoming = $mine()->where('status', AppointmentStatus::Scheduled)->where('start_time', '>=', now()->utc()->format('Y-m-d H:i:s'))->count();
+
+        return [
+            'kind' => 'patient',
+            'year' => Carbon::parse($this->today, $this->timezone)->year,
+            'summary' => 'Here is your care at a glance: today\'s protocol, your next visit and your health map.',
+            'cta' => ['label' => 'My protocols', 'href' => route('my-protocols.index')],
+            'spark' => null,
+            'stats' => [
+                ['label' => 'Visits', 'value' => $mine()->where('status', AppointmentStatus::Completed)->count()],
+                ['label' => 'Upcoming', 'value' => $upcoming],
+                ['label' => 'Results', 'value' => LabReport::query()->where('patient_id', $patient->id)->where('status', LabReportStatus::Released)->count()],
+            ],
+            'charts' => [],
+            'schedule' => ['title' => 'Your week'] + $this->schedule($mine),
+            'feature' => [
+                'icon' => 'flask',
+                'title' => 'My results',
+                'text' => 'Your released lab reports, with the values your doctor has reviewed.',
+                'button' => 'Open results',
+                'href' => route('my-results.index'),
             ],
         ];
     }

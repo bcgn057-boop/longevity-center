@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ArrowRight, Calculator, Users, Building2, CalendarClock, Clock, ChartColumn, FlaskConical, HeartPulse, ShieldCheck, Stethoscope, Sun } from '@lucide/vue';
+import { ArrowRight, CalendarCheck, Calculator, ListChecks, Users, Building2, CalendarClock, Clock, ChartColumn, FlaskConical, HeartPulse, ShieldCheck, Stethoscope, Sun } from '@lucide/vue';
 import { computed, onMounted, ref } from 'vue';
 import type { Component } from 'vue';
 import MonthlyChart from '@/components/dashboard/MonthlyChart.vue';
@@ -155,11 +155,10 @@ const sectionIcons: Record<string, Component> = {
 };
 const sectionIcon = (title: string): Component => sectionIcons[title] ?? (title.startsWith('Compliance') ? ShieldCheck : ChartColumn);
 
-const isStaff = computed(() => props.inlinePanels.length === 0);
 const featureIcons: Record<string, Component> = { calculator: Calculator, flask: FlaskConical, shield: ShieldCheck, users: Users };
-const sparkIcon = computed(() => dashboardIcons[props.overview?.spark.icon ?? ''] ?? Users);
+const sparkIcon = computed(() => dashboardIcons[props.overview?.spark?.icon ?? ''] ?? Users);
 const sparkline = computed(() => {
-    const points = props.overview?.spark.points ?? [];
+    const points = props.overview?.spark?.points ?? [];
     const max = Math.max(1, ...points.map((point) => point.value));
     const step = 200 / Math.max(1, points.length - 1);
     const line = points.map((point, index) => `${index * step},${46 - (point.value / max) * 40}`);
@@ -202,7 +201,7 @@ function shiftMonth(delta: number) {
     <Head title="Dashboard" />
 
     <IntellyDashboardLayout>
-        <template v-if="!isStaff" #header>
+        <template v-if="!overview" #header>
             <h1 class="text-3xl font-semibold tracking-tight">
                 {{ salutation }}, {{ greeting }}
             </h1>
@@ -214,7 +213,7 @@ function shiftMonth(delta: number) {
             </p>
         </template>
 
-        <div v-if="isStaff" class="grid gap-4" :class="overview && 'lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]'">
+        <div v-if="overview" class="grid gap-4" :class="overview.spark && 'lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]'">
         <section
             class="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#d98862] to-[#8a4a2b] p-6 text-white shadow-soft sm:p-7"
         >
@@ -232,7 +231,7 @@ function shiftMonth(delta: number) {
             </div>
         </section>
 
-            <section v-if="overview" class="flex flex-col gap-1 rounded-2xl border bg-card p-4 shadow-xs">
+            <section v-if="overview?.spark" class="flex flex-col gap-1 rounded-2xl border bg-card p-4 shadow-xs">
                 <div class="flex items-start justify-between">
                     <span class="flex size-8 items-center justify-center rounded-full bg-[#fbeee6] text-[#d98862] dark:bg-[#d98862]/15"><component :is="sparkIcon" class="size-4" /></span>
                     <span v-if="overview.spark.points" class="text-[11px] text-muted-foreground">{{ overview.spark.caption }}</span>
@@ -247,8 +246,8 @@ function shiftMonth(delta: number) {
             </section>
         </div>
 
-        <template v-if="overview">
-            <div class="grid gap-4 md:grid-cols-2">
+        <template v-if="overview && overview.kind !== 'patient'">
+            <div v-if="overview.charts.length" class="grid gap-4 md:grid-cols-2">
                 <section v-for="chart in overview.charts" :key="chart.title" class="rounded-2xl border bg-card p-4 shadow-xs">
                     <div class="flex items-start justify-between gap-2">
                         <div>
@@ -296,67 +295,35 @@ function shiftMonth(delta: number) {
             </div>
         </template>
 
-        <p
-            v-if="notice"
-            class="rounded-card bg-surface px-card py-3 text-sm text-ink-muted shadow-soft"
-        >
-            {{ notice }}
-        </p>
 
-        <section
-            v-for="section in sections"
-            v-show="!overview"
-            :key="section.title"
-            class="space-y-3"
-            :class="inlinePanels.length === 0 && 'rounded-xl border border-[#f2d3c1] bg-[#fbeee6]/60 p-4 dark:border-[#5a3a28] dark:bg-[#3a2418]/30'"
-        >
-            <h2 class="flex items-center gap-2 text-sm font-semibold tracking-wide text-ink-muted uppercase">
-                <span class="flex size-6 items-center justify-center rounded-md bg-[#fbeee6] text-[#d98862] dark:bg-[#d98862]/15">
-                    <component :is="sectionIcon(section.title)" class="size-3.5" aria-hidden="true" />
-                </span>
-                {{ section.title }}
-            </h2>
-            <p
-                v-if="section.empty"
-                class="rounded-card bg-surface px-card py-3 text-sm text-ink-muted shadow-soft"
-            >
-                {{ section.empty }}
-            </p>
-            <template v-else>
-                <div class="grid auto-rows-fr gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-                    <component
-                        :is="inlinePanels.includes(card.key) ? 'button' : card.href ? Link : 'div'"
-                        v-for="(card, index) in section.cards"
+        <template v-if="overview?.kind === 'patient'">
+            <div class="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+                <div class="grid content-start gap-4 sm:grid-cols-2">
+                    <button
+                        v-for="card in [{ key: 'protocol', title: 'Today\'s protocol', text: 'Tick off what you have taken', icon: ListChecks }, { key: 'appointments', title: 'Upcoming appointments', text: 'Times, therapists and your doctor', icon: CalendarCheck }]"
                         :key="card.key"
-                        :href="inlinePanels.includes(card.key) ? undefined : (card.href ?? undefined)"
-                        :type="inlinePanels.includes(card.key) ? 'button' : undefined"
-                        :aria-expanded="inlinePanels.includes(card.key) ? openPanel === card.key : undefined"
-                        class="group block rounded-card text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                        @click="inlinePanels.includes(card.key) && togglePanel(card.key)"
+                        type="button"
+                        :aria-expanded="openPanel === card.key"
+                        class="flex flex-col gap-1 rounded-xl border bg-card p-4 text-left shadow-xs transition hover:-translate-y-0.5 hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        :class="openPanel === card.key && 'border-[#d98862] bg-[#fbeee6]/50'"
+                        @click="togglePanel(card.key)"
                     >
-                        <DashboardStatCard
-                            :title="card.label"
-                            :tone="toneAt(index)"
-                            :metric="card.value"
-                            compact
-                            class="h-full transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-soft-lg motion-reduce:transition-none motion-reduce:group-hover:translate-y-0"
-                            :class="openPanel === card.key && 'ring-2 ring-ink'"
-                        >
-                            <template #action>
-                                <component
-                                    :is="dashboardIcons[card.key]"
-                                    v-if="dashboardIcons[card.key]"
-                                    class="size-4 opacity-70"
-                                    aria-hidden="true"
-                                />
-                            </template>
-                            <BadgeStatusPill :tone="toneAt(index)" size="sm" class="bg-white/60">
-                                {{ card.detail }}
-                            </BadgeStatusPill>
-                        </DashboardStatCard>
-                    </component>
+                        <span class="flex size-8 items-center justify-center rounded-full bg-[#fbeee6] text-[#d98862] dark:bg-[#d98862]/15"><component :is="card.icon" class="size-4" aria-hidden="true" /></span>
+                        <span class="mt-2 text-base font-semibold">{{ card.title }}</span>
+                        <span class="text-xs text-muted-foreground">{{ card.text }}</span>
+                    </button>
                 </div>
 
+                <section class="relative flex flex-col overflow-hidden rounded-2xl border border-[#f2d3c1] bg-[#fbeee6] p-5 text-[#8a4a2b] dark:border-[#5a3a28] dark:bg-[#3a2418]/40 dark:text-[#f2b594]">
+                    <FlaskConical class="pointer-events-none absolute -right-3 -bottom-3 size-24 opacity-15" aria-hidden="true" />
+                    <span class="flex size-8 items-center justify-center rounded-full bg-white/70 text-[#d98862]"><FlaskConical class="size-4" /></span>
+                    <h2 class="mt-3 text-base font-semibold">{{ overview.feature.title }}</h2>
+                    <p class="mt-1 text-sm opacity-90">{{ overview.feature.text }}</p>
+                    <Link :href="overview.feature.href" class="relative mt-4 inline-flex w-fit items-center gap-1.5 rounded-full bg-gradient-to-br from-[#d98862] to-[#8a4a2b] px-4 py-1.5 text-sm font-medium text-white focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+                        {{ overview.feature.button }} <ArrowRight class="size-3.5" />
+                    </Link>
+                </section>
+            </div>
                 <section
                     v-if="openPanel === 'protocol'"
                     class="space-y-3 rounded-card bg-surface p-card shadow-soft"
@@ -453,6 +420,69 @@ function shiftMonth(delta: number) {
                     </ul>
                 </section>
 
+        </template>
+
+        <p
+            v-if="notice"
+            class="rounded-card bg-surface px-card py-3 text-sm text-ink-muted shadow-soft"
+        >
+            {{ notice }}
+        </p>
+
+        <section
+            v-for="section in sections"
+            v-show="!overview"
+            :key="section.title"
+            class="space-y-3"
+            :class="inlinePanels.length === 0 && 'rounded-xl border border-[#f2d3c1] bg-[#fbeee6]/60 p-4 dark:border-[#5a3a28] dark:bg-[#3a2418]/30'"
+        >
+            <h2 class="flex items-center gap-2 text-sm font-semibold tracking-wide text-ink-muted uppercase">
+                <span class="flex size-6 items-center justify-center rounded-md bg-[#fbeee6] text-[#d98862] dark:bg-[#d98862]/15">
+                    <component :is="sectionIcon(section.title)" class="size-3.5" aria-hidden="true" />
+                </span>
+                {{ section.title }}
+            </h2>
+            <p
+                v-if="section.empty"
+                class="rounded-card bg-surface px-card py-3 text-sm text-ink-muted shadow-soft"
+            >
+                {{ section.empty }}
+            </p>
+            <template v-else>
+                <div class="grid auto-rows-fr gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                    <component
+                        :is="inlinePanels.includes(card.key) ? 'button' : card.href ? Link : 'div'"
+                        v-for="(card, index) in section.cards"
+                        :key="card.key"
+                        :href="inlinePanels.includes(card.key) ? undefined : (card.href ?? undefined)"
+                        :type="inlinePanels.includes(card.key) ? 'button' : undefined"
+                        :aria-expanded="inlinePanels.includes(card.key) ? openPanel === card.key : undefined"
+                        class="group block rounded-card text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        @click="inlinePanels.includes(card.key) && togglePanel(card.key)"
+                    >
+                        <DashboardStatCard
+                            :title="card.label"
+                            :tone="toneAt(index)"
+                            :metric="card.value"
+                            compact
+                            class="h-full transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-soft-lg motion-reduce:transition-none motion-reduce:group-hover:translate-y-0"
+                            :class="openPanel === card.key && 'ring-2 ring-ink'"
+                        >
+                            <template #action>
+                                <component
+                                    :is="dashboardIcons[card.key]"
+                                    v-if="dashboardIcons[card.key]"
+                                    class="size-4 opacity-70"
+                                    aria-hidden="true"
+                                />
+                            </template>
+                            <BadgeStatusPill :tone="toneAt(index)" size="sm" class="bg-white/60">
+                                {{ card.detail }}
+                            </BadgeStatusPill>
+                        </DashboardStatCard>
+                    </component>
+                </div>
+
                 <div
                     v-if="section.charts?.length"
                     class="grid gap-3"
@@ -499,7 +529,7 @@ function shiftMonth(delta: number) {
         </p>
 
         <template #sidebar>
-            <section v-if="isStaff" class="flex flex-col items-center gap-1 rounded-2xl border bg-card p-5 text-center shadow-xs">
+            <section v-if="overview" class="flex flex-col items-center gap-1 rounded-2xl border bg-card p-5 text-center shadow-xs">
                 <span class="flex size-14 items-center justify-center rounded-full bg-gradient-to-br from-[#f2b594] to-[#d98862] text-lg font-semibold text-white ring-4 ring-[#fbeee6]">{{ initials }}</span>
                 <p class="mt-1 font-semibold">{{ greeting }}</p>
                 <p v-if="role" class="text-xs text-muted-foreground">{{ role }}</p>
@@ -572,7 +602,7 @@ function shiftMonth(delta: number) {
                 v-if="actions.length"
                 class="flex flex-col gap-3 rounded-card bg-surface p-card shadow-soft"
             >
-                <h2 class="text-sm font-semibold">{{ isStaff ? 'Shortcuts' : 'Quick actions' }}</h2>
+                <h2 class="text-sm font-semibold">{{ overview ? 'Shortcuts' : 'Quick actions' }}</h2>
                 <component
                     :is="action.download ? 'a' : Link"
                     v-for="action in actions"
@@ -601,8 +631,8 @@ function shiftMonth(delta: number) {
                 </component>
             </section>
         </template>
-        <section v-if="inlinePanels.length > 0 && bodyMap" class="space-y-4">
-            <h2 class="text-sm font-semibold tracking-wide text-ink-muted uppercase">
+        <section v-if="inlinePanels.length > 0 && bodyMap" class="space-y-4 rounded-2xl border bg-card p-4 shadow-xs">
+            <h2 class="text-sm font-semibold">
                 My body map
             </h2>
             <BodyMapTab :metrics="bodyMap" :can-edit="false" />
