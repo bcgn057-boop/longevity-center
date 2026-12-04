@@ -42,13 +42,21 @@ export type OverviewVisit = {
     end: string;
 };
 
-// A clinician's home: yearly trends, their own week, next visit, today's list.
+// The staff home: banner line, yearly trends, profile figures, optional schedule.
 export type DashboardOverview = {
+    kind: 'clinician' | 'lab' | 'staff';
     year: number;
-    stats: { patients: number; visits: number; upcoming: number };
-    // Twelve counts, January to December.
-    monthly: { new_patients: number[]; appointments: number[] };
-    week: { date: string; weekday: string; day: number; count: number }[];
-    next: OverviewVisit | null;
-    today: OverviewVisit[];
+    summary: string;
+    cta: { label: string; href: string };
+    spark: { icon: string; label: string; value: number; caption: string; points: { date: string; value: number }[] | null };
+    stats: { label: string; value: number }[];
+    // Twelve counts each, January to December.
+    charts: { title: string; caption: string; kind: 'bar' | 'line'; values: number[] }[];
+    schedule: {
+        title: string;
+        week: { date: string; weekday: string; day: number; count: number }[];
+        next: OverviewVisit | null;
+        today: OverviewVisit[];
+    } | null;
+    feature: { icon: string; title: string; text: string; button: string; href: string };
 };

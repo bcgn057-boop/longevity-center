@@ -8,6 +8,7 @@ use App\Enums\AuditCategory;
 use App\Enums\AuditEvent;
 use App\Enums\LabReportStatus;
 use App\Enums\LabRequisitionStatus;
+use App\Enums\UserRole;
 use App\Models\Appointment;
 use App\Models\AuditLog;
 use App\Models\LabReport;
@@ -141,43 +142,85 @@ final class DashboardData
     }
 
     /**
-     * A doctor's or practitioner's home: yearly trends, their own week, next
-     * visit and today's list. Counts and times only; no patient is named.
+     * The home overview for a clinician, lab user or other staff member:
+     * a banner line, yearly trends, three profile figures and, for
+     * appointment-based roles, a week strip, next visit and today's list.
+     * Counts and times only; no patient is named.
      *
      * @return array<string, mixed>|null
      */
     private function overview(): ?array
     {
-        if (! $this->user->can('access-clinical')) {
-            return null;
+        $user = $this->user;
+
+        if ($user->can('access-clinical')) {
+            return $this->clinicianOverview();
         }
 
-        $now = Carbon::parse($this->today, $this->timezone);
-        $year = $now->year;
-        $utc = fn (Carbon $time) => $time->copy()->utc()->format('Y-m-d H:i:s');
-        $mine = fn () => Appointment::query()->forDoctor($this->user)->where('status', '!=', AppointmentStatus::Cancelled);
-        $between = fn (Builder $query, Carbon $from, Carbon $to) => $query->where('start_time', '>=', $utc($from))->where('start_time', '<', $utc($to));
+        if ($user->can('enterLabResults', LabReport::class)) {
+            return $this->labOverview();
+        }
 
-        $newPatients = [];
-        $appointments = [];
+        if ($user->can('viewAny', Patient::class)) {
+            return $this->staffOverview();
+        }
+
+        return null;
+    }
+
+    private function toUtc(Carbon $time): string
+    {
+        return $time->copy()->utc()->format('Y-m-d H:i:s');
+    }
+
+    /**
+     * Twelve monthly counts for this year, January first.
+     *
+     * @param  callable(string, string): int  $count  given a month's UTC start and end
+     * @return array<int, int>
+     */
+    private function monthly(callable $count): array
+    {
+        $year = Carbon::parse($this->today, $this->timezone)->year;
+        $values = [];
 
         for ($month = 1; $month <= 12; $month++) {
             $from = Carbon::create($year, $month, 1, 0, 0, 0, $this->timezone);
-            $to = $from->copy()->addMonth();
-            $newPatients[] = Patient::withTrashed()->where('created_at', '>=', $utc($from))->where('created_at', '<', $utc($to))->count();
-            $appointments[] = $between(Appointment::query()->where('status', '!=', AppointmentStatus::Cancelled), $from, $to)->count();
+            $values[] = $count($this->toUtc($from), $this->toUtc($from->copy()->addMonth()));
         }
 
+        return $values;
+    }
+
+    /**
+     * @param  array<int, int>  $values
+     * @return array{title: string, caption: string, kind: string, values: array<int, int>}
+     */
+    private function trend(string $title, string $noun, string $kind, array $values): array
+    {
+        return ['title' => $title, 'caption' => array_sum($values).' '.$noun.' so far this year', 'kind' => $kind, 'values' => $values];
+    }
+
+    /**
+     * @param  callable(): Builder<Appointment>  $appointments
+     * @return array{week: array<int, array<string, mixed>>, next: array<string, mixed>|null, today: array<int, array<string, mixed>>}
+     */
+    private function schedule(callable $appointments): array
+    {
+        $day = Carbon::parse($this->today, $this->timezone);
+        $active = fn () => $appointments()->where('status', '!=', AppointmentStatus::Cancelled);
+        $range = fn (Builder $query, Carbon $from, Carbon $to) => $query->where('start_time', '>=', $this->toUtc($from))->where('start_time', '<', $this->toUtc($to));
+
         $week = [];
-        $monday = $now->copy()->startOfWeek(Carbon::MONDAY);
+        $monday = $day->copy()->startOfWeek(Carbon::MONDAY);
 
         for ($i = 0; $i < 7; $i++) {
-            $day = $monday->copy()->addDays($i);
+            $date = $monday->copy()->addDays($i);
             $week[] = [
-                'date' => $day->toDateString(),
-                'weekday' => $day->format('D'),
-                'day' => $day->day,
-                'count' => $between($mine(), $day, $day->copy()->addDay())->count(),
+                'date' => $date->toDateString(),
+                'weekday' => $date->format('D'),
+                'day' => $date->day,
+                'count' => $range($active(), $date, $date->copy()->addDay())->count(),
             ];
         }
 
@@ -191,22 +234,149 @@ final class DashboardData
             'end' => $appointment->end_time->copy()->setTimezone($this->timezone)->format('H:i'),
         ];
 
-        $next = Appointment::query()->forDoctor($this->user)
-            ->where('status', AppointmentStatus::Scheduled)
+        $next = $appointments()->where('status', AppointmentStatus::Scheduled)
             ->where('start_time', '>=', now()->utc()->format('Y-m-d H:i:s'))
             ->orderBy('start_time')->first();
 
         return [
-            'year' => $year,
-            'stats' => [
-                'patients' => Patient::query()->count(),
-                'visits' => $between($mine(), Carbon::create($year, 1, 1, 0, 0, 0, $this->timezone), Carbon::create($year + 1, 1, 1, 0, 0, 0, $this->timezone))->count(),
-                'upcoming' => Appointment::query()->forDoctor($this->user)->where('status', AppointmentStatus::Scheduled)->where('start_time', '>=', now()->utc()->format('Y-m-d H:i:s'))->count(),
-            ],
-            'monthly' => ['new_patients' => $newPatients, 'appointments' => $appointments],
             'week' => $week,
             'next' => $next ? $format($next) : null,
-            'today' => $between($mine(), $now, $now->copy()->addDay())->orderBy('start_time')->get()->map($format)->all(),
+            'today' => $range($active(), $day, $day->copy()->addDay())->orderBy('start_time')->get()->map($format)->all(),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function clinicianOverview(): array
+    {
+        $year = Carbon::parse($this->today, $this->timezone)->year;
+        $mine = fn () => Appointment::query()->forDoctor($this->user);
+        $all = fn () => Appointment::query()->where('status', '!=', AppointmentStatus::Cancelled);
+        $yearStart = Carbon::create($year, 1, 1, 0, 0, 0, $this->timezone);
+        $upcoming = fn () => $mine()->where('status', AppointmentStatus::Scheduled)->where('start_time', '>=', now()->utc()->format('Y-m-d H:i:s'));
+
+        $today = $this->appointmentsToday()->forDoctor($this->user)->where('status', AppointmentStatus::Scheduled)->count();
+        $labs = LabReport::query()->where('status', LabReportStatus::PendingReview)->count();
+
+        return [
+            'kind' => 'clinician',
+            'year' => $year,
+            'summary' => 'You have '.$today.' appointment'.($today === 1 ? '' : 's').' left today'.($labs > 0 ? ' and '.$labs.' lab report'.($labs === 1 ? '' : 's').' waiting for review' : '').'.',
+            'cta' => ['label' => 'View schedule', 'href' => route('appointments.index')],
+            'spark' => $this->newPatientsSpark(),
+            'stats' => [
+                ['label' => 'Patients', 'value' => Patient::query()->count()],
+                ['label' => 'Visits '.$year, 'value' => $mine()->where('status', '!=', AppointmentStatus::Cancelled)->where('start_time', '>=', $this->toUtc($yearStart))->where('start_time', '<', $this->toUtc($yearStart->copy()->addYear()))->count()],
+                ['label' => 'Upcoming', 'value' => $upcoming()->count()],
+            ],
+            'charts' => $this->clinicCharts($all),
+            'schedule' => ['title' => 'Your week'] + $this->schedule($mine),
+            'feature' => [
+                'icon' => 'calculator',
+                'title' => 'Clinical calculators',
+                'text' => "HOMA-IR, free testosterone, LDL, iron profile and more, filled in from a patient's latest labs.",
+                'button' => 'Open calculators',
+                'href' => route('patients.index'),
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function labOverview(): array
+    {
+        $year = Carbon::parse($this->today, $this->timezone)->year;
+        $partner = $this->user->labPartner->name ?? 'your lab';
+        $open = LabRequisition::query()->visibleTo($this->user)->where('status', LabRequisitionStatus::Ordered)->count();
+        $review = LabReport::query()->visibleTo($this->user)->where('status', LabReportStatus::PendingReview)->count();
+        $inYear = fn (Builder $query, string $column) => fn (string $from, string $to) => (clone $query)->where($column, '>=', $from)->where($column, '<', $to)->count();
+        $entered = $this->monthly($inYear(LabReport::query()->where('entered_by', $this->user->id), 'created_at'));
+        $received = $this->monthly($inYear(LabRequisition::query()->visibleTo($this->user), 'created_at'));
+
+        return [
+            'kind' => 'lab',
+            'year' => $year,
+            'summary' => $open.' requisition'.($open === 1 ? ' is' : 's are').' waiting for results from '.$partner.', and '.$review.' report'.($review === 1 ? ' is' : 's are').' waiting for a doctor\'s review.',
+            'cta' => ['label' => 'Lab results', 'href' => route('labs.index')],
+            'spark' => ['icon' => 'requisitions', 'label' => 'Open requisitions', 'value' => $open, 'caption' => 'Sent to '.$partner, 'points' => null],
+            'stats' => [
+                ['label' => 'Entered '.$year, 'value' => array_sum($entered)],
+                ['label' => 'Open', 'value' => $open],
+                ['label' => 'Released', 'value' => LabReport::query()->visibleTo($this->user)->where('status', LabReportStatus::Released)->count()],
+            ],
+            'charts' => [
+                $this->trend('Reports entered', 'reports', 'bar', $entered),
+                $this->trend('Requisitions received', 'requisitions', 'line', $received),
+            ],
+            'schedule' => null,
+            'feature' => [
+                'icon' => 'flask',
+                'title' => 'Enter lab results',
+                'text' => 'Record a report against a patient\'s requisition. A doctor reviews it before the patient sees it.',
+                'button' => 'Enter results',
+                'href' => route('labs.create'),
+            ],
+        ];
+    }
+
+    /**
+     * Admins, compliance officers and other staff who see the whole clinic.
+     *
+     * @return array<string, mixed>
+     */
+    private function staffOverview(): array
+    {
+        $year = Carbon::parse($this->today, $this->timezone)->year;
+        $all = fn () => Appointment::query()->where('status', '!=', AppointmentStatus::Cancelled);
+        $yearStart = Carbon::create($year, 1, 1, 0, 0, 0, $this->timezone);
+        $today = $this->appointmentsToday()->where('status', AppointmentStatus::Scheduled)->count();
+        $patients = Patient::query()->count();
+
+        $feature = match (true) {
+            $this->user->can('access-admin') => ['icon' => 'shield', 'title' => 'Administration', 'text' => 'Clinic settings, staff accounts and the roles that decide who sees what.', 'button' => 'Open settings', 'href' => route('admin.dashboard')],
+            $this->user->can('viewAuditLogs') => ['icon' => 'shield', 'title' => 'Audit log', 'text' => 'Search every recorded event, and export what you need.', 'button' => 'Open audit log', 'href' => route('compliance.audit-logs.index')],
+            default => ['icon' => 'users', 'title' => 'Patients', 'text' => 'Search the clinic\'s patient records by name or record number.', 'button' => 'Find a patient', 'href' => route('patients.index')],
+        };
+
+        return [
+            'kind' => 'staff',
+            'year' => $year,
+            'summary' => 'The clinic has '.$today.' appointment'.($today === 1 ? '' : 's').' scheduled today and '.$patients.' active patient'.($patients === 1 ? '' : 's').'.',
+            'cta' => ['label' => 'Find a patient', 'href' => route('patients.index')],
+            'spark' => $this->newPatientsSpark(),
+            'stats' => [
+                ['label' => 'Patients', 'value' => $patients],
+                ['label' => 'Staff', 'value' => User::query()->whereHas('role', fn (Builder $query) => $query->where('slug', '!=', UserRole::Patient->value))->count()],
+                ['label' => 'Visits '.$year, 'value' => $all()->where('start_time', '>=', $this->toUtc($yearStart))->where('start_time', '<', $this->toUtc($yearStart->copy()->addYear()))->count()],
+            ],
+            'charts' => $this->clinicCharts($all),
+            'schedule' => ['title' => 'Clinic week'] + $this->schedule(fn () => Appointment::query()),
+            'feature' => $feature,
+        ];
+    }
+
+    /**
+     * @return array{icon: string, label: string, value: int, caption: string, points: array<int, array{date: string, value: int}>|null}
+     */
+    private function newPatientsSpark(): array
+    {
+        $chart = $this->chart('patients', 'New patients', 'patients', fn (string $start, string $end) => Patient::withTrashed()
+            ->where('created_at', '>=', $start)->where('created_at', '<', $end)->count());
+
+        return ['icon' => 'patients', 'label' => 'New patients', 'value' => $chart['total'], 'caption' => 'Last 7 days', 'points' => $chart['points']];
+    }
+
+    /**
+     * @param  callable(): Builder<Appointment>  $appointments
+     * @return array<int, array{title: string, caption: string, kind: string, values: array<int, int>}>
+     */
+    private function clinicCharts(callable $appointments): array
+    {
+        return [
+            $this->trend('New patients', 'patients', 'bar', $this->monthly(fn (string $from, string $to) => Patient::withTrashed()->where('created_at', '>=', $from)->where('created_at', '<', $to)->count())),
+            $this->trend('Appointments', 'appointments', 'line', $this->monthly(fn (string $from, string $to) => $appointments()->where('start_time', '>=', $from)->where('start_time', '<', $to)->count())),
         ];
     }
 

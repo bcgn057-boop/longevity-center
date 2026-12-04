@@ -302,14 +302,26 @@ test('a doctor gets a home overview with their own week and visits, and no patie
 
     $overview = dashboardFor($doctor)['page']['overview'];
 
-    expect($overview['year'])->toBe(2026)
-        ->and($overview['monthly']['appointments'])->toHaveCount(12)
-        ->and($overview['week'])->toHaveCount(7)
-        ->and($overview['stats']['upcoming'])->toBe(1)
-        ->and($overview['today'])->toHaveCount(1)
+    expect($overview['kind'])->toBe('clinician')
+        ->and($overview['charts'][1]['values'])->toHaveCount(12)
+        ->and($overview['schedule']['week'])->toHaveCount(7)
+        ->and($overview['stats'][2]['value'])->toBe(1)
+        ->and($overview['schedule']['today'])->toHaveCount(1)
         ->and(json_encode($overview))->not->toContain($patient->last_name);
 });
 
 test('people who are not clinicians get no overview', function () {
     expect(dashboardFor(User::factory()->create())['page']['overview'])->toBeNull();
+});
+
+test('lab staff and admins get their own overview', function () {
+    $lab = dashboardFor(userWithRole(UserRole::LabStaff))['page']['overview'];
+    $admin = dashboardFor(userWithRole(UserRole::ClinicAdmin))['page']['overview'];
+
+    expect($lab['kind'])->toBe('lab')
+        ->and($lab['schedule'])->toBeNull()
+        ->and($lab['charts'])->toHaveCount(2)
+        ->and($admin['kind'])->toBe('staff')
+        ->and($admin['stats'])->toHaveCount(3)
+        ->and($admin['feature']['title'])->toBe('Administration');
 });
