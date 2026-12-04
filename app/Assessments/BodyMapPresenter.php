@@ -15,7 +15,6 @@ final class BodyMapPresenter
 {
     private const GROUPS = ['Body measurements', 'Strength and mobility', 'Scores'];
 
-
     /**
      * @param  Collection<int, FunctionalAssessment>  $assessments
      * @return array<int, array<string, mixed>>

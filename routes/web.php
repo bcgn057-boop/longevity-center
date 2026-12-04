@@ -8,12 +8,12 @@ use App\Http\Controllers\Compliance\AnalyticsController;
 use App\Http\Controllers\Compliance\AuditLogController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GoalsController;
-use App\Http\Controllers\MyGoalsController;
 use App\Http\Controllers\IntakeController;
 use App\Http\Controllers\LabHistoryController;
 use App\Http\Controllers\LabReportController;
 use App\Http\Controllers\LabRequisitionController;
 use App\Http\Controllers\MyAppointmentController;
+use App\Http\Controllers\MyGoalsController;
 use App\Http\Controllers\MyIntakeController;
 use App\Http\Controllers\MyLabResultsController;
 use App\Http\Controllers\MyProfileController;
@@ -36,6 +36,9 @@ Route::inertia('/', 'Welcome')->name('home');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
+
+    // Clinical calculators run in the browser; nothing typed in them is stored.
+    Route::inertia('calculators', 'calculators/Index')->can('access-clinical')->name('calculators.index');
 
     Route::get('notifications', [NotificationController::class, 'index'])->name('notifications.index');
     Route::post('notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');

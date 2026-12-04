@@ -6,21 +6,22 @@ use App\Assessments\AssessmentPresenter;
 use App\Assessments\BodyMapPresenter;
 use App\Enums\AuditEvent;
 use App\Enums\Sex;
+use App\Goals\GoalTracker;
 use App\Http\Requests\Patients\StorePatientRequest;
 use App\Http\Requests\Patients\UpdatePatientRequest;
 use App\Http\Resources\PatientResource;
+use App\Intake\ContactSync;
 use App\Intake\IntakePresenter;
 use App\Labs\LabPresenter;
 use App\Labs\LabRequisitionPresenter;
-use App\Goals\GoalTracker;
 use App\Models\Appointment;
 use App\Models\CareReminder;
-use App\Intake\ContactSync;
 use App\Models\EmergencyContact;
 use App\Models\FunctionalAssessment;
 use App\Models\LabPartner;
 use App\Models\LabReport;
 use App\Models\LabRequisition;
+use App\Models\LabResult;
 use App\Models\Patient;
 use App\Models\PatientIntakeForm;
 use App\Models\Prescription;
@@ -46,7 +47,7 @@ class PatientController extends Controller
      *
      * @var array<int, string>
      */
-    public const TABS = ['overview', 'care-reminders', 'lab-reports', 'lab-requisitions', 'order-tests', 'intake', 'assessment', 'goals', 'body-map'];
+    public const TABS = ['overview', 'care-reminders', 'lab-reports', 'lab-requisitions', 'order-tests', 'intake', 'assessment', 'goals', 'calculators', 'body-map'];
 
     public function __construct(private readonly AuditLogger $audit) {}
 
@@ -142,6 +143,10 @@ class PatientController extends Controller
             'bodyMap' => ! $user?->can('viewAssessments', FunctionalAssessment::class)
                 ? null
                 : ($tab === 'body-map' ? $bodyMap() : Inertia::optional($bodyMap)),
+            // Latest lab values to start the calculators with, loaded when the tab opens.
+            'calculatorInputs' => $user?->can('access-clinical') && $user->can('viewLabReports', LabReport::class)
+                ? ($tab === 'calculators' ? $this->calculatorInputs($patient) : Inertia::optional(fn () => $this->calculatorInputs($patient)))
+                : null,
             'goals' => $user?->can('manageIntake', PatientIntakeForm::class) ? app(GoalTracker::class)->present($patient) : null,
             'labRequisitions' => $user?->can('orderLabTests', LabRequisition::class) ? $this->labRequisitions($patient) : null,
             'labPartners' => $user?->can('orderLabTests', LabRequisition::class)
@@ -159,6 +164,7 @@ class PatientController extends Controller
                 'manageIntake' => ! $patient->trashed() && (bool) $user?->can('manageIntake', PatientIntakeForm::class),
                 'viewAssessments' => (bool) $user?->can('viewAssessments', FunctionalAssessment::class),
                 'orderLabTests' => ! $patient->trashed() && (bool) $user?->can('orderLabTests', LabRequisition::class),
+                'useCalculators' => (bool) $user?->can('access-clinical'),
                 'viewPrescriptions' => ! $patient->trashed() && (bool) $user?->can('viewPrescriptions', Prescription::class),
             ],
         ]);
@@ -234,6 +240,37 @@ class PatientController extends Controller
             auditable: $patient,
             metadata: ['context' => $context, 'sections' => $sections],
         );
+    }
+
+    /**
+     * The newest value of each biomarker the calculators can use, by code.
+     *
+     * @return array<string, array{value: string, unit: string, date: string}>
+     */
+    private function calculatorInputs(Patient $patient): array
+    {
+        $codes = ['insulin_fasting', 'glucose_fasting', 'triglycerides', 'total_cholesterol', 'hdl_c', 'testosterone_total', 'shbg', 'albumin', 'cortisol_am'];
+
+        $results = LabResult::query()->current()
+            ->whereHas('report', fn ($query) => $query->where('patient_id', $patient->id))
+            ->whereHas('biomarker', fn ($query) => $query->whereIn('code', $codes))
+            ->with(['biomarker:id,code', 'report:id,collected_at'])
+            ->get()
+            ->sortByDesc(fn (LabResult $result) => $result->report->collected_at);
+
+        $this->audit->record(AuditEvent::LabReportListed, auditable: $patient, metadata: ['context' => 'calculators', 'results' => $results->count()]);
+
+        $inputs = [];
+
+        foreach ($results as $result) {
+            $inputs[$result->biomarker->code] ??= [
+                'value' => rtrim(rtrim((string) $result->value, '0'), '.') ?: '0',
+                'unit' => $result->unit,
+                'date' => $result->report->collected_at->format('j M Y'),
+            ];
+        }
+
+        return $inputs;
     }
 
     /**

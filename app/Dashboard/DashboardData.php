@@ -281,7 +281,7 @@ final class DashboardData
                 'title' => 'Clinical calculators',
                 'text' => "HOMA-IR, free testosterone, LDL, iron profile and more, filled in from a patient's latest labs.",
                 'button' => 'Open calculators',
-                'href' => route('patients.index'),
+                'href' => route('calculators.index'),
             ],
         ];
     }

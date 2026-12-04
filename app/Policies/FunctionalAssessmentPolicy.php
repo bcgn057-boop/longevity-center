@@ -17,5 +17,4 @@ class FunctionalAssessmentPolicy
     {
         return $user->hasAnyRole(UserRole::Doctor, UserRole::Practitioner);
     }
-
 }

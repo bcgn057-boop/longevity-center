@@ -7,6 +7,8 @@ import LabRequisitions from '@/components/labs/LabRequisitions.vue';
 import CareReminders from '@/components/patients/CareReminders.vue';
 import AssessmentTab from '@/components/patients/AssessmentTab.vue';
 import BodyMapTab from '@/components/patients/BodyMapTab.vue';
+import CalculatorGrid from '@/components/calculators/CalculatorGrid.vue';
+import type { Prefill } from '@/components/calculators/CalculatorGrid.vue';
 import GoalsTab from '@/components/patients/GoalsTab.vue';
 import IntakeTab from '@/components/patients/IntakeTab.vue';
 import type { IntakeTabData } from '@/components/patients/IntakeTab.vue';
@@ -65,7 +67,10 @@ const props = defineProps<{
     goals: Goal[] | null;
     // Loaded when the Body map tab opens. Null unless the viewer may see assessments.
     bodyMap?: BodyMetric[] | null;
+    // Latest lab values for the calculators; null without lab access, absent until the tab opens.
+    calculatorInputs?: Prefill | null;
     can: {
+        useCalculators: boolean;
         update: boolean;
         archive: boolean;
         linkAccount: boolean;
@@ -127,6 +132,11 @@ const tabs = computed(() =>
             shown: props.goals !== null,
         },
         {
+            key: 'calculators',
+            label: 'Calculators',
+            shown: props.can.useCalculators,
+        },
+        {
             key: 'body-map',
             label: 'Body map',
             shown: props.can.viewAssessments,
@@ -173,6 +183,12 @@ function selectTab(key: string): void {
         return;
     }
 
+    if (key === 'calculators' && props.calculatorInputs === undefined) {
+        router.reload({ only: ['calculatorInputs'], data: { tab: key } });
+
+        return;
+    }
+
     if (key === 'body-map' && props.bodyMap === undefined) {
         router.reload({ only: ['bodyMap'], data: { tab: key } });
 
@@ -188,7 +204,7 @@ function selectTab(key: string): void {
 <template>
     <Head :title="patient.full_name" />
 
-    <div class="flex h-full flex-1 flex-col gap-8 p-4" :class="active === 'body-map' ? 'max-w-7xl' : active === 'overview' ? 'max-w-6xl' : 'max-w-5xl'">
+    <div class="flex h-full flex-1 flex-col gap-8 p-4" :class="active === 'body-map' || active === 'calculators' ? 'max-w-7xl' : active === 'overview' ? 'max-w-6xl' : 'max-w-5xl'">
         <div class="flex flex-wrap items-start justify-between gap-4">
             <div>
                 <h1 class="text-xl font-semibold">{{ patient.full_name }}</h1>
@@ -220,6 +236,9 @@ function selectTab(key: string): void {
                     <Link :href="prescriptionsIndex(patient.id)">
                         Prescriptions
                     </Link>
+                </Button>
+                <Button v-if="can.useCalculators" variant="outline" @click="selectTab('calculators')">
+                    Calculators
                 </Button>
                 <Button v-if="can.update" variant="outline" as-child>
                     <Link :href="edit(patient.id)">Edit</Link>
@@ -482,6 +501,16 @@ function selectTab(key: string): void {
                 @edit="selectTab('assessment')"
             />
             <p v-else class="text-sm text-muted-foreground">Loading…</p>
+        </div>
+
+        <div
+            v-if="can.useCalculators"
+            v-show="active === 'calculators'"
+            id="panel-calculators"
+            role="tabpanel"
+            aria-labelledby="tab-calculators"
+        >
+            <CalculatorGrid :prefill="calculatorInputs ?? undefined" />
         </div>
 
         <div
