@@ -23,7 +23,8 @@ const icons: Record<string, Component> = {
 
 const sex = ref<Sex>('women');
 
-type Entry = { value: string; unit: number; from: string | null };
+// A number input's v-model turns into a number once typed in, so allow both.
+type Entry = { value: string | number; unit: number; from: string | null };
 
 const entries = reactive<Record<string, Entry>>({});
 const choices = reactive<Record<string, string>>({});
@@ -50,7 +51,7 @@ watch(
                 const found = field.code ? prefill[field.code] : undefined;
                 const unit = found ? field.units.findIndex((item) => item.label === found.unit) : -1;
 
-                if (found && unit >= 0 && entry.value === '') {
+                if (found && unit >= 0 && String(entry.value ?? '') === '') {
                     entry.value = found.value;
                     entry.unit = unit;
                     entry.from = found.date;
@@ -65,7 +66,8 @@ function values(calculator: Calculator): Values {
     return Object.fromEntries(
         calculator.fields.map((field) => {
             const entry = entries[`${calculator.key}.${field.key}`];
-            const number = entry.value.trim() === '' ? null : Number(entry.value);
+            const text = String(entry.value ?? '').trim();
+            const number = text === '' ? null : Number(text);
 
             return [field.key, number === null || !Number.isFinite(number) ? null : number * field.units[entry.unit].factor];
         }),
