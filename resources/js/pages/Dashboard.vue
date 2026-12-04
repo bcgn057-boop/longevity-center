@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { Building2, ChartColumn, FlaskConical, HeartPulse, ShieldCheck, Sun } from '@lucide/vue';
+import { ArrowRight, Building2, ChartColumn, FlaskConical, HeartPulse, ShieldCheck, Stethoscope, Sun } from '@lucide/vue';
 import { computed, onMounted, ref } from 'vue';
 import type { Component } from 'vue';
 import ColumnChart from '@/components/dashboard/ColumnChart.vue';
@@ -13,6 +13,7 @@ import DashboardStatCard from '@/components/ui/intelly/DashboardStatCard.vue';
 import type { Tone as CardTone } from '@/components/ui/intelly/tones';
 import IntellyDashboardLayout from '@/layouts/IntellyDashboardLayout.vue';
 import { dashboard } from '@/routes';
+import { index as appointmentsIndex } from '@/routes/appointments';
 import { index as myAppointments } from '@/routes/my-appointments';
 import { index as myProtocols } from '@/routes/my-protocols';
 import { update as updateAdherence } from '@/routes/my-protocols/adherence';
@@ -150,6 +151,26 @@ const sectionIcons: Record<string, Component> = {
 };
 const sectionIcon = (title: string): Component => sectionIcons[title] ?? (title.startsWith('Compliance') ? ShieldCheck : ChartColumn);
 
+const isStaff = computed(() => props.inlinePanels.length === 0);
+const cardValue = (key: string): number =>
+    Number(props.sections.flatMap((section) => section.cards).find((card) => card.key === key)?.value ?? 0);
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+// One line summing up the day, from the counts already on the page.
+const summary = computed(() => {
+    const parts = [`${plural(cardValue('appointments'), 'appointment')} left today`];
+
+    if (cardValue('labs') > 0) {
+        parts.push(`${plural(cardValue('labs'), 'lab report')} waiting for review`);
+    }
+
+    return `You have ${parts.join(' and ')}.`;
+});
+
+const initials = computed(() =>
+    props.greeting.replace(/^(dr\.?|mr\.?|ms\.?|mrs\.?)\s+/i, '').split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0].toUpperCase()).join(''),
+);
+
 // Calendar view state, starting on the clinic's today.
 const [todayYear, todayMonth] = props.today.split('-').map(Number);
 const viewYear = ref(todayYear);
@@ -167,7 +188,7 @@ function shiftMonth(delta: number) {
     <Head title="Dashboard" />
 
     <IntellyDashboardLayout>
-        <template #header>
+        <template v-if="!isStaff" #header>
             <h1 class="text-3xl font-semibold tracking-tight">
                 {{ salutation }}, {{ greeting }}
             </h1>
@@ -178,6 +199,24 @@ function shiftMonth(delta: number) {
                 </BadgeStatusPill>
             </p>
         </template>
+
+        <section
+            v-if="isStaff"
+            class="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#d98862] to-[#8a4a2b] p-6 text-white shadow-soft sm:p-7"
+        >
+            <Stethoscope class="pointer-events-none absolute -right-4 -bottom-6 size-40 text-white/15" aria-hidden="true" />
+            <div class="relative max-w-md space-y-2">
+                <p class="text-xs text-white/80">{{ todayLabel }}</p>
+                <h1 class="text-2xl font-semibold tracking-tight">{{ salutation }}, {{ greeting }}!</h1>
+                <p class="text-sm text-white/85">{{ summary }}</p>
+                <Link
+                    :href="appointmentsIndex()"
+                    class="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-sm font-medium text-[#8a4a2b] transition hover:bg-[#fbeee6] focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+                >
+                    View schedule <ArrowRight class="size-3.5" />
+                </Link>
+            </div>
+        </section>
 
         <p
             v-if="notice"
@@ -381,6 +420,18 @@ function shiftMonth(delta: number) {
         </p>
 
         <template #sidebar>
+            <section v-if="isStaff" class="flex flex-col items-center gap-1 rounded-2xl border bg-card p-5 text-center shadow-xs">
+                <span class="flex size-14 items-center justify-center rounded-full bg-gradient-to-br from-[#f2b594] to-[#d98862] text-lg font-semibold text-white ring-4 ring-[#fbeee6]">{{ initials }}</span>
+                <p class="mt-1 font-semibold">{{ greeting }}</p>
+                <p v-if="role" class="text-xs text-muted-foreground">{{ role }}</p>
+                <div class="mt-3 grid w-full grid-cols-3 gap-2 rounded-xl bg-[#fbeee6] p-2 text-[#8a4a2b] dark:bg-[#d98862]/15 dark:text-[#f2b594]">
+                    <div v-for="stat in [{ label: 'Today', value: cardValue('appointments') }, { label: 'Labs', value: cardValue('labs') }, { label: 'Awaiting', value: cardValue('requisitions') }]" :key="stat.label">
+                        <div class="text-base font-semibold tabular-nums">{{ stat.value }}</div>
+                        <div class="text-[11px] opacity-80">{{ stat.label }}</div>
+                    </div>
+                </div>
+            </section>
+
             <CalendarWidget
                 :year="viewYear"
                 :month="viewMonth"
@@ -394,7 +445,7 @@ function shiftMonth(delta: number) {
                 v-if="actions.length"
                 class="flex flex-col gap-3 rounded-card bg-surface p-card shadow-soft"
             >
-                <h2 class="text-sm font-semibold">Quick actions</h2>
+                <h2 class="text-sm font-semibold">{{ isStaff ? 'Shortcuts' : 'Quick actions' }}</h2>
                 <component
                     :is="action.download ? 'a' : Link"
                     v-for="action in actions"
