@@ -304,13 +304,13 @@ function shiftMonth(delta: number) {
                         :key="card.key"
                         type="button"
                         :aria-expanded="openPanel === card.key"
-                        class="flex h-full flex-col justify-center gap-1 rounded-xl border bg-card p-5 text-left shadow-xs transition hover:-translate-y-0.5 hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                        :class="openPanel === card.key && 'border-[#d98862] bg-[#fbeee6]/50'"
+                        class="flex h-full flex-col justify-center gap-1 rounded-2xl border border-[#f2d3c1] bg-[#fbeee6] p-5 text-left text-[#8a4a2b] shadow-xs transition hover:-translate-y-0.5 hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:border-[#5a3a28] dark:bg-[#3a2418]/40 dark:text-[#f2b594]"
+                        :class="openPanel === card.key && 'ring-2 ring-[#d98862]'"
                         @click="togglePanel(card.key)"
                     >
-                        <span class="flex size-8 items-center justify-center rounded-full bg-[#fbeee6] text-[#d98862] dark:bg-[#d98862]/15"><component :is="card.icon" class="size-4" aria-hidden="true" /></span>
+                        <span class="flex size-8 items-center justify-center rounded-full bg-white/70 text-[#d98862]"><component :is="card.icon" class="size-4" aria-hidden="true" /></span>
                         <span class="mt-2 text-base font-semibold">{{ card.title }}</span>
-                        <span class="text-xs text-muted-foreground">{{ card.text }}</span>
+                        <span class="text-sm opacity-90">{{ card.text }}</span>
                     </button>
                 </div>
 
