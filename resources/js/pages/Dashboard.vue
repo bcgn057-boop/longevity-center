@@ -297,14 +297,14 @@ function shiftMonth(delta: number) {
 
 
         <template v-if="overview?.kind === 'patient'">
-            <div class="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-                <div class="grid gap-4 sm:grid-cols-2">
+            <div class="grid max-w-4xl gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+                <div class="grid gap-3 sm:grid-cols-2">
                     <button
                         v-for="card in [{ key: 'protocol', title: 'Today\'s protocol', text: 'Tick off what you have taken', icon: ListChecks }, { key: 'appointments', title: 'Upcoming appointments', text: 'Times, therapists and your doctor', icon: CalendarCheck }]"
                         :key="card.key"
                         type="button"
                         :aria-expanded="openPanel === card.key"
-                        class="flex h-full flex-col justify-center gap-1 rounded-2xl border border-[#f2d3c1] bg-[#fbeee6] p-5 text-left text-[#8a4a2b] shadow-xs transition hover:-translate-y-0.5 hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:border-[#5a3a28] dark:bg-[#3a2418]/40 dark:text-[#f2b594]"
+                        class="flex h-full flex-col justify-center gap-1 rounded-2xl border border-[#f2d3c1] bg-[#fbeee6] p-4 text-left text-[#8a4a2b] shadow-xs transition hover:-translate-y-0.5 hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:border-[#5a3a28] dark:bg-[#3a2418]/40 dark:text-[#f2b594]"
                         :class="openPanel === card.key && 'ring-2 ring-[#d98862]'"
                         @click="togglePanel(card.key)"
                     >
