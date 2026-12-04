@@ -95,8 +95,8 @@ const results = computed(() =>
             </label>
         </div>
 
-        <div class="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-4">
-            <article v-for="calculator in calculators" :key="calculator.key" class="flex flex-col gap-3 rounded-xl border bg-card p-4 shadow-xs">
+        <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+            <article v-for="calculator in calculators" :key="calculator.key" class="flex h-full flex-col gap-3 rounded-xl border bg-card p-4 shadow-xs">
                 <div>
                     <h3 class="flex items-center gap-2 text-sm font-semibold">
                         <span class="flex size-7 items-center justify-center rounded-full bg-[#fbeee6] text-[#d98862] dark:bg-[#d98862]/15">
@@ -104,10 +104,10 @@ const results = computed(() =>
                         </span>
                         {{ calculator.title }}
                     </h3>
-                    <p class="mt-1.5 text-xs text-muted-foreground">{{ calculator.blurb }}</p>
+                    <p class="mt-1.5 text-xs text-muted-foreground xl:min-h-12">{{ calculator.blurb }}</p>
                 </div>
 
-                <div class="grid grid-cols-2 gap-x-2 gap-y-2">
+                <div class="grid flex-1 grid-cols-2 content-start gap-x-2 gap-y-2">
                     <div v-for="field in calculator.fields" :key="field.key" class="min-w-0">
                         <label :for="`${calculator.key}-${field.key}`" class="mb-1 block text-xs leading-tight">{{ field.label }}</label>
                         <div class="flex">
@@ -143,7 +143,7 @@ const results = computed(() =>
                     </div>
                 </div>
 
-                <dl class="space-y-1.5 rounded-lg border border-[#f2d3c1] bg-[#fbeee6]/70 p-3 text-xs text-[#8a4a2b] dark:border-[#5a3a28] dark:bg-[#3a2418]/40 dark:text-[#f2b594]" aria-live="polite">
+                <dl class="mt-auto space-y-1.5 rounded-lg border border-[#f2d3c1] bg-[#fbeee6]/70 p-3 text-xs text-[#8a4a2b] dark:border-[#5a3a28] dark:bg-[#3a2418]/40 dark:text-[#f2b594]" aria-live="polite">
                     <div v-for="output in results[calculator.key]" :key="output.label">
                         <div class="flex items-baseline justify-between gap-2">
                             <dt>{{ output.label }}</dt>
