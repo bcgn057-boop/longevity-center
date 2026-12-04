@@ -298,13 +298,13 @@ function shiftMonth(delta: number) {
 
         <template v-if="overview?.kind === 'patient'">
             <div class="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-                <div class="grid content-start gap-4 sm:grid-cols-2">
+                <div class="grid gap-4 sm:grid-cols-2">
                     <button
                         v-for="card in [{ key: 'protocol', title: 'Today\'s protocol', text: 'Tick off what you have taken', icon: ListChecks }, { key: 'appointments', title: 'Upcoming appointments', text: 'Times, therapists and your doctor', icon: CalendarCheck }]"
                         :key="card.key"
                         type="button"
                         :aria-expanded="openPanel === card.key"
-                        class="flex flex-col gap-1 rounded-xl border bg-card p-4 text-left shadow-xs transition hover:-translate-y-0.5 hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        class="flex h-full flex-col justify-center gap-1 rounded-xl border bg-card p-5 text-left shadow-xs transition hover:-translate-y-0.5 hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                         :class="openPanel === card.key && 'border-[#d98862] bg-[#fbeee6]/50'"
                         @click="togglePanel(card.key)"
                     >
@@ -599,7 +599,7 @@ function shiftMonth(delta: number) {
             />
 
             <section
-                v-if="actions.length"
+                v-if="actions.length && overview?.kind !== 'patient'"
                 class="flex flex-col gap-3 rounded-card bg-surface p-card shadow-soft"
             >
                 <h2 class="text-sm font-semibold">{{ overview ? 'Shortcuts' : 'Quick actions' }}</h2>
