@@ -297,29 +297,31 @@ function shiftMonth(delta: number) {
 
 
         <template v-if="overview?.kind === 'patient'">
-            <div class="grid max-w-4xl gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-                <div class="grid gap-3 sm:grid-cols-2">
+            <div class="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+                <div class="grid gap-4 sm:grid-cols-2">
                     <button
                         v-for="card in [{ key: 'protocol', title: 'Today\'s protocol', text: 'Tick off what you have taken', icon: ListChecks }, { key: 'appointments', title: 'Upcoming appointments', text: 'Times, therapists and your doctor', icon: CalendarCheck }]"
                         :key="card.key"
                         type="button"
                         :aria-expanded="openPanel === card.key"
-                        class="flex h-full flex-col justify-center gap-1 rounded-2xl border border-[#f2d3c1] bg-[#fbeee6] p-4 text-left text-[#8a4a2b] shadow-xs transition hover:-translate-y-0.5 hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:border-[#5a3a28] dark:bg-[#3a2418]/40 dark:text-[#f2b594]"
+                        class="flex h-full flex-col justify-center gap-1 rounded-2xl border border-[#f2d3c1] bg-[#fbeee6] px-4 py-3 text-left text-[#8a4a2b] shadow-xs transition hover:-translate-y-0.5 hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:border-[#5a3a28] dark:bg-[#3a2418]/40 dark:text-[#f2b594]"
                         :class="openPanel === card.key && 'ring-2 ring-[#d98862]'"
                         @click="togglePanel(card.key)"
                     >
                         <span class="flex size-8 items-center justify-center rounded-full bg-white/70 text-[#d98862]"><component :is="card.icon" class="size-4" aria-hidden="true" /></span>
-                        <span class="mt-2 text-base font-semibold">{{ card.title }}</span>
+                        <span class="mt-1 text-base font-semibold">{{ card.title }}</span>
                         <span class="text-sm opacity-90">{{ card.text }}</span>
                     </button>
                 </div>
 
-                <section class="relative flex flex-col overflow-hidden rounded-2xl border border-[#f2d3c1] bg-[#fbeee6] p-5 text-[#8a4a2b] dark:border-[#5a3a28] dark:bg-[#3a2418]/40 dark:text-[#f2b594]">
-                    <FlaskConical class="pointer-events-none absolute -right-3 -bottom-3 size-24 opacity-15" aria-hidden="true" />
-                    <span class="flex size-8 items-center justify-center rounded-full bg-white/70 text-[#d98862]"><FlaskConical class="size-4" /></span>
-                    <h2 class="mt-3 text-base font-semibold">{{ overview.feature.title }}</h2>
-                    <p class="mt-1 text-sm opacity-90">{{ overview.feature.text }}</p>
-                    <Link :href="overview.feature.href" class="relative mt-4 inline-flex w-fit items-center gap-1.5 rounded-full bg-gradient-to-br from-[#d98862] to-[#8a4a2b] px-4 py-1.5 text-sm font-medium text-white focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+                <section class="relative flex flex-col overflow-hidden rounded-2xl border border-[#f2d3c1] bg-[#fbeee6] px-4 py-3 text-[#8a4a2b] dark:border-[#5a3a28] dark:bg-[#3a2418]/40 dark:text-[#f2b594]">
+                    <FlaskConical class="pointer-events-none absolute -right-3 -bottom-3 size-20 opacity-15" aria-hidden="true" />
+                    <div class="flex items-center gap-2">
+                        <span class="flex size-8 items-center justify-center rounded-full bg-white/70 text-[#d98862]"><FlaskConical class="size-4" /></span>
+                        <h2 class="text-base font-semibold">{{ overview.feature.title }}</h2>
+                    </div>
+                    <p class="mt-1.5 text-sm opacity-90">{{ overview.feature.text }}</p>
+                    <Link :href="overview.feature.href" class="relative mt-2 inline-flex w-fit items-center gap-1.5 rounded-full bg-gradient-to-br from-[#d98862] to-[#8a4a2b] px-4 py-1 text-sm font-medium text-white focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
                         {{ overview.feature.button }} <ArrowRight class="size-3.5" />
                     </Link>
                 </section>
