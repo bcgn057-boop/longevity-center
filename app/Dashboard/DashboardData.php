@@ -55,7 +55,7 @@ final class DashboardData
     }
 
     /**
-     * @return array{sections: array<int, array<string, mixed>>, actions: array<int, array<string, mixed>>, notice: string|null}
+     * @return array{sections: array<int, array<string, mixed>>, actions: array<int, array<string, mixed>>, overview: array<string, mixed>|null, notice: string|null}
      */
     public static function for(User $user): array
     {
@@ -72,6 +72,7 @@ final class DashboardData
         return [
             'sections' => $sections,
             'actions' => $dashboard->actions(),
+            'overview' => $dashboard->overview(),
             'notice' => $user->role === null
                 ? 'Your account has not been given a role yet. Ask a clinic administrator to set one up.'
                 : null,
@@ -136,6 +137,76 @@ final class DashboardData
                     route('lab-requisitions.index'),
                 ),
             ],
+        ];
+    }
+
+    /**
+     * A doctor's or practitioner's home: yearly trends, their own week, next
+     * visit and today's list. Counts and times only; no patient is named.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function overview(): ?array
+    {
+        if (! $this->user->can('access-clinical')) {
+            return null;
+        }
+
+        $now = Carbon::parse($this->today, $this->timezone);
+        $year = $now->year;
+        $utc = fn (Carbon $time) => $time->copy()->utc()->format('Y-m-d H:i:s');
+        $mine = fn () => Appointment::query()->forDoctor($this->user)->where('status', '!=', AppointmentStatus::Cancelled);
+        $between = fn (Builder $query, Carbon $from, Carbon $to) => $query->where('start_time', '>=', $utc($from))->where('start_time', '<', $utc($to));
+
+        $newPatients = [];
+        $appointments = [];
+
+        for ($month = 1; $month <= 12; $month++) {
+            $from = Carbon::create($year, $month, 1, 0, 0, 0, $this->timezone);
+            $to = $from->copy()->addMonth();
+            $newPatients[] = Patient::withTrashed()->where('created_at', '>=', $utc($from))->where('created_at', '<', $utc($to))->count();
+            $appointments[] = $between(Appointment::query()->where('status', '!=', AppointmentStatus::Cancelled), $from, $to)->count();
+        }
+
+        $week = [];
+        $monday = $now->copy()->startOfWeek(Carbon::MONDAY);
+
+        for ($i = 0; $i < 7; $i++) {
+            $day = $monday->copy()->addDays($i);
+            $week[] = [
+                'date' => $day->toDateString(),
+                'weekday' => $day->format('D'),
+                'day' => $day->day,
+                'count' => $between($mine(), $day, $day->copy()->addDay())->count(),
+            ];
+        }
+
+        $format = fn (Appointment $appointment) => [
+            'id' => $appointment->id,
+            'type' => $appointment->type->label(),
+            'status' => $appointment->status->value,
+            'status_label' => $appointment->status->label(),
+            'date_label' => $appointment->start_time->copy()->setTimezone($this->timezone)->format('D j M'),
+            'start' => $appointment->start_time->copy()->setTimezone($this->timezone)->format('H:i'),
+            'end' => $appointment->end_time->copy()->setTimezone($this->timezone)->format('H:i'),
+        ];
+
+        $next = Appointment::query()->forDoctor($this->user)
+            ->where('status', AppointmentStatus::Scheduled)
+            ->where('start_time', '>=', now()->utc()->format('Y-m-d H:i:s'))
+            ->orderBy('start_time')->first();
+
+        return [
+            'year' => $year,
+            'stats' => [
+                'patients' => Patient::query()->count(),
+                'visits' => $between($mine(), Carbon::create($year, 1, 1, 0, 0, 0, $this->timezone), Carbon::create($year + 1, 1, 1, 0, 0, 0, $this->timezone))->count(),
+                'upcoming' => Appointment::query()->forDoctor($this->user)->where('status', AppointmentStatus::Scheduled)->where('start_time', '>=', now()->utc()->format('Y-m-d H:i:s'))->count(),
+            ],
+            'monthly' => ['new_patients' => $newPatients, 'appointments' => $appointments],
+            'week' => $week,
+            'next' => $next ? $format($next) : null,
+            'today' => $between($mine(), $now, $now->copy()->addDay())->orderBy('start_time')->get()->map($format)->all(),
         ];
     }
 

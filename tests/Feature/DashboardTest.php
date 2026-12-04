@@ -3,8 +3,10 @@
 use App\Enums\AppointmentStatus;
 use App\Enums\AuditEvent;
 use App\Enums\UserRole;
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\Appointment;
 use App\Models\AuditLog;
+use App\Models\FunctionalAssessment;
 use App\Models\LabPartner;
 use App\Models\LabReport;
 use App\Models\Patient;
@@ -253,7 +255,7 @@ describe('a patient opening cards in place', function () {
 
         $this->withHeaders([
             'X-Inertia' => 'true',
-            'X-Inertia-Version' => (string) app(App\Http\Middleware\HandleInertiaRequests::class)->version(request()),
+            'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request()),
             'X-Inertia-Partial-Component' => 'Dashboard',
             'X-Inertia-Partial-Data' => 'appointmentDetails',
         ])->get(route('dashboard'))
@@ -268,8 +270,8 @@ describe('a patient opening cards in place', function () {
         $account = userWithRole(UserRole::Patient);
         $patient = Patient::factory()->withAccount($account)->create();
         $other = Patient::factory()->create();
-        App\Models\FunctionalAssessment::factory()->for($patient)->functional()->create(['measured_on' => '2026-10-01', 'measurements' => ['weight_kg' => 70.0, 'metabolic_score' => 64]]);
-        App\Models\FunctionalAssessment::factory()->for($other)->functional()->create(['measured_on' => '2026-10-01', 'measurements' => ['weight_kg' => 99.0]]);
+        FunctionalAssessment::factory()->for($patient)->functional()->create(['measured_on' => '2026-10-01', 'measurements' => ['weight_kg' => 70.0, 'metabolic_score' => 64]]);
+        FunctionalAssessment::factory()->for($other)->functional()->create(['measured_on' => '2026-10-01', 'measurements' => ['weight_kg' => 99.0]]);
 
         expect($this->actingAs($account)->get(route('dashboard'))->viewData('page')['props'])->not->toHaveKey('bodyMap');
 
@@ -278,7 +280,7 @@ describe('a patient opening cards in place', function () {
 
         $this->withHeaders([
             'X-Inertia' => 'true',
-            'X-Inertia-Version' => (string) app(App\Http\Middleware\HandleInertiaRequests::class)->version(request()),
+            'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request()),
             'X-Inertia-Partial-Component' => 'Dashboard',
             'X-Inertia-Partial-Data' => 'bodyMap',
         ])->actingAs($account)->get(route('dashboard'))
@@ -287,4 +289,27 @@ describe('a patient opening cards in place', function () {
             ->assertJsonMissing(['value' => 99]);
 
     });
+});
+
+test('a doctor gets a home overview with their own week and visits, and no patient names', function () {
+    $doctor = userWithRole(UserRole::Doctor);
+    $patient = Patient::factory()->create();
+    Appointment::factory()->for($patient)->create([
+        'doctor_id' => $doctor->id,
+        'start_time' => Carbon::parse('2026-10-12 14:00:00', 'UTC'),
+        'end_time' => Carbon::parse('2026-10-12 14:30:00', 'UTC'),
+    ]);
+
+    $overview = dashboardFor($doctor)['page']['overview'];
+
+    expect($overview['year'])->toBe(2026)
+        ->and($overview['monthly']['appointments'])->toHaveCount(12)
+        ->and($overview['week'])->toHaveCount(7)
+        ->and($overview['stats']['upcoming'])->toBe(1)
+        ->and($overview['today'])->toHaveCount(1)
+        ->and(json_encode($overview))->not->toContain($patient->last_name);
+});
+
+test('people who are not clinicians get no overview', function () {
+    expect(dashboardFor(User::factory()->create())['page']['overview'])->toBeNull();
 });
