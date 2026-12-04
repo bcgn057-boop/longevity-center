@@ -114,18 +114,19 @@ const history = computed(() => {
     return events;
 });
 
-const checkin = useForm({ progress: props.goal.progress, note: '' });
+// Not named `progress`: useForm already uses that for upload progress.
+const checkin = useForm({ percent: props.goal.progress, note: '' });
 const edit = useForm({
     title: props.goal.title,
     notes: props.goal.notes ?? '',
     started_on: props.goal.started_on,
     target_date: props.goal.target_date ?? '',
     status: props.goal.status as GoalStatus,
-    progress: props.goal.progress,
+    percent: props.goal.progress,
 });
 
 function submitCheckin(): void {
-    checkin.post(props.urls!.checkin(props.goal.id), {
+    checkin.transform(({ percent, note }) => ({ progress: percent, note })).post(props.urls!.checkin(props.goal.id), {
         preserveScroll: true,
         onSuccess: () => {
             checkin.reset('note');
@@ -135,7 +136,7 @@ function submitCheckin(): void {
 }
 
 function submitEdit(): void {
-    edit.transform((data) => ({ ...data, target_date: data.target_date || null })).put(
+    edit.transform(({ percent, ...data }) => ({ ...data, progress: percent, target_date: data.target_date || null })).put(
         props.urls!.update(props.goal.id),
         { preserveScroll: true, onSuccess: () => (mode.value = null) },
     );
@@ -148,7 +149,7 @@ function open(next: 'checkin' | 'edit'): void {
         return;
     }
 
-    checkin.progress = props.goal.progress;
+    checkin.percent = props.goal.progress;
     mode.value = next;
 }
 </script>
@@ -260,7 +261,7 @@ function open(next: 'checkin' | 'edit'): void {
                     <Label :for="`checkin-progress-${goal.id}`">Progress (%)</Label>
                     <Input
                         :id="`checkin-progress-${goal.id}`"
-                        v-model.number="checkin.progress"
+                        v-model.number="checkin.percent"
                         type="number"
                         inputmode="numeric"
                         min="0"
@@ -268,7 +269,7 @@ function open(next: 'checkin' | 'edit'): void {
                         step="1"
                         required
                     />
-                    <InputError :message="checkin.errors.progress" />
+                    <InputError :message="(checkin.errors as Record<string, string>).progress" />
                 </div>
                 <div class="grid gap-1.5">
                     <Label :for="`checkin-note-${goal.id}`">How is it going? (optional)</Label>
@@ -318,8 +319,8 @@ function open(next: 'checkin' | 'edit'): void {
                 </div>
                 <div class="grid gap-1.5">
                     <Label :for="`edit-progress-${goal.id}`">Progress (%)</Label>
-                    <Input :id="`edit-progress-${goal.id}`" v-model.number="edit.progress" type="number" inputmode="numeric" min="0" max="100" step="1" required />
-                    <InputError :message="edit.errors.progress" />
+                    <Input :id="`edit-progress-${goal.id}`" v-model.number="edit.percent" type="number" inputmode="numeric" min="0" max="100" step="1" required />
+                    <InputError :message="(edit.errors as Record<string, string>).progress" />
                 </div>
             </div>
             <div class="flex gap-2">
