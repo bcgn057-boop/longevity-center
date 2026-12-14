@@ -27,7 +27,7 @@ enum AuditCategory: string
             self::PatientRecords => 'Patient record changes',
             self::Appointments => 'Appointment changes',
             self::Labs => 'Lab result changes',
-            self::Prescriptions => 'Prescription changes',
+            self::Prescriptions => 'Protocol changes',
             self::CareReminders => 'Care reminders',
             self::Consent => 'Notification consent',
             self::Authentication => 'Sign-in and authentication',

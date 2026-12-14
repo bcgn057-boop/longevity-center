@@ -134,6 +134,16 @@ class Patient extends Model implements ReceivesReminders
     }
 
     /**
+     * A clinician's own ideal ranges for this patient's body-map measurements.
+     *
+     * @return HasMany<PatientIdealRange, $this>
+     */
+    public function idealRanges(): HasMany
+    {
+        return $this->hasMany(PatientIdealRange::class);
+    }
+
+    /**
      * Get the patient's measurements and functional tests, newest first.
      *
      * @return HasMany<FunctionalAssessment, $this>

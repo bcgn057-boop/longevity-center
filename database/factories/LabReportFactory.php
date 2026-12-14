@@ -22,7 +22,7 @@ class LabReportFactory extends Factory
         return [
             'patient_id' => Patient::factory(),
             'collected_at' => now()->subDays(fake()->numberBetween(1, 60))->setTime(8, 0),
-            'lab_name' => fake()->randomElement(['Quest Diagnostics', 'LabCorp', 'In-house lab']),
+            'lab_name' => fake()->randomElement(['TATA 1MG', 'Strand Life Sciences', 'Biocogniz', 'Ammogenomics']),
             'notes' => null,
         ];
     }

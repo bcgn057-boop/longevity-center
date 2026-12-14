@@ -92,7 +92,7 @@ const historyMonths = computed(() => {
                             <div
                                 class="mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase"
                             >
-                                {{ group }}
+                                {{ group === 'Scores' ? 'Biological Score' : group }}
                             </div>
                             <dl
                                 class="grid gap-x-6 gap-y-1 sm:grid-cols-2 lg:grid-cols-3"

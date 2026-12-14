@@ -5,6 +5,8 @@ import { computed, onMounted, ref } from 'vue';
 import type { Component } from 'vue';
 import MonthlyChart from '@/components/dashboard/MonthlyChart.vue';
 import ColumnChart from '@/components/dashboard/ColumnChart.vue';
+import CalculatorGrid from '@/components/calculators/CalculatorGrid.vue';
+import type { Prefill } from '@/components/calculators/CalculatorGrid.vue';
 import BodyMapTab from '@/components/patients/BodyMapTab.vue';
 import { dashboardIcons } from '@/components/dashboard/icons';
 import { toneFor } from '@/components/dashboard/tones';
@@ -35,6 +37,10 @@ const props = defineProps<{
     inlinePanels: string[];
     // The patient's own measurements and scores; undefined until loaded, null for staff.
     bodyMap?: BodyMetric[] | null;
+    // The patient's released lab values for the calculators; undefined until loaded, null for staff.
+    calculatorInputs?: Prefill | null;
+    // Sets the calculators' reference ranges; null when not recorded as female or male.
+    calculatorSex?: 'women' | 'men' | null;
     protocolDetails?: {
         id: number;
         protocol: string;
@@ -119,7 +125,7 @@ function togglePanel(key: string): void {
 // A patient's body map loads once the page is up, so the cards show first.
 onMounted(() => {
     if (props.inlinePanels.length > 0 && props.bodyMap === undefined) {
-        router.reload({ only: ['bodyMap'] });
+        router.reload({ only: ['bodyMap', 'calculatorInputs'] });
     }
 });
 
@@ -637,7 +643,17 @@ function shiftMonth(delta: number) {
             <h2 class="text-sm font-semibold">
                 My body map
             </h2>
-            <BodyMapTab :metrics="bodyMap" :can-edit="false" />
+            <BodyMapTab :metrics="bodyMap" :can-edit="false" ideal-toggle>
+                <template #after-scores>
+                    <CalculatorGrid
+                        compact
+                        embedded
+                        results-only
+                        :sex="calculatorSex ?? undefined"
+                        :prefill="calculatorInputs ?? undefined"
+                    />
+                </template>
+            </BodyMapTab>
         </section>
     </IntellyDashboardLayout>
 </template>

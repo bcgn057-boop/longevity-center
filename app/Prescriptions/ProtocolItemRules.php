@@ -4,6 +4,7 @@ namespace App\Prescriptions;
 
 use App\Enums\ProtocolFrequency;
 use App\Enums\ProtocolItemType;
+use App\Rules\TherapyName;
 use Illuminate\Validation\Rule;
 
 /**
@@ -20,9 +21,10 @@ final class ProtocolItemRules
 
         return [
             "{$prefix}type" => [$presence, Rule::enum(ProtocolItemType::class)],
-            "{$prefix}name" => [$presence, 'string', 'max:120'],
+            // A therapy is named from the clinic's list.
+            "{$prefix}name" => [$presence, 'string', 'max:120', new TherapyName],
             "{$prefix}dosage" => ['nullable', 'string', 'max:120'],
-            "{$prefix}instructions" => ['nullable', 'string', 'max:500'],
+            "{$prefix}instructions" => ['nullable', 'string', 'max:2000'],
             "{$prefix}frequency" => [$presence, Rule::enum(ProtocolFrequency::class)],
         ];
     }

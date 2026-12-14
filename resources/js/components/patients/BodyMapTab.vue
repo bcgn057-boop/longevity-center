@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { ChevronDown, Info, Pencil, TrendingUp } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { Armchair, BatteryCharging, ChevronDown, Flame, Footprints, Hand, Heart, HeartPulse, Info, Pencil, Ruler, Salad, Scale, ShieldAlert, Target, TrendingUp, Zap } from '@lucide/vue';
+import { router } from '@inertiajs/vue3';
+import { computed, reactive, ref } from 'vue';
+import type { Component } from 'vue';
 import BodyFigure from '@/components/patients/BodyFigure.vue';
 import MetricHistory from '@/components/patients/MetricHistory.vue';
 import Sparkline from '@/components/patients/Sparkline.vue';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import type { BodyMetric } from '@/types';
 
@@ -16,7 +19,45 @@ const props = defineProps<{
     canEdit: boolean;
     // Measurements to leave off the cards and the figure.
     hidden?: string[];
+    // Offer a button that shows the ideal range for each measurement on the figure.
+    idealToggle?: boolean;
+    // Let a clinician correct the ideal range of a measurement for this patient.
+    editIdealFor?: number;
 }>();
+
+// Showing the ideal ranges, rather than the patient's own readings.
+const showIdeal = ref(false);
+
+// The ideal ranges a clinician can correct, and the text being typed for each.
+const editableKeys = ['bmi', 'weight_kg', 'waist_cm', 'systolic_bp', 'diastolic_bp', 'grip_left_kg', 'grip_right_kg', 'chair_stand_reps', 'walk_6min_m'];
+const editable = computed(() => props.metrics.filter((metric) => editableKeys.includes(metric.key) && !props.hidden?.includes(metric.key)));
+const drafts = reactive<Record<string, string>>({});
+const saving = ref<string | null>(null);
+const errors = reactive<Record<string, string>>({});
+
+const draftOf = (metric: BodyMetric): string => drafts[metric.key] ?? metric.ideal ?? '';
+
+function saveIdeal(metric: BodyMetric, value: string | null): void {
+    if (props.editIdealFor === undefined) {
+        return;
+    }
+
+    saving.value = metric.key;
+    delete errors[metric.key];
+
+    router.put(
+        `/patients/${props.editIdealFor}/ideal-ranges/${metric.key}`,
+        { range: value },
+        {
+            preserveScroll: true,
+            preserveState: true,
+            only: ['bodyMap'],
+            onSuccess: () => delete drafts[metric.key],
+            onError: (bag) => (errors[metric.key] = bag.range ?? 'Could not save.'),
+            onFinish: () => (saving.value = null),
+        },
+    );
+}
 
 defineEmits<{ edit: [] }>();
 
@@ -25,9 +66,9 @@ const GREEN = '#10b981';
 const PEACH = '#d98862';
 
 const sections = [
-    { group: 'Scores' as const, color: PEACH, tint: 'border-[#f2d3c1] bg-[#fbeee6]/70 dark:border-[#5a3a28] dark:bg-[#3a2418]/40', value: 'text-[#8a4a2b] dark:text-[#f2b594]', dot: 'bg-[#d98862]', ring: 'ring-[#d98862]' },
-    { group: 'Body measurements' as const, color: BLUE, tint: 'border-blue-200 bg-blue-50/60 dark:border-blue-900 dark:bg-blue-950/30', value: 'text-blue-800 dark:text-blue-200', dot: 'bg-blue-500', ring: 'ring-blue-500' },
-    { group: 'Strength and mobility' as const, color: GREEN, tint: 'border-emerald-200 bg-emerald-50/60 dark:border-emerald-900 dark:bg-emerald-950/30', value: 'text-emerald-800 dark:text-emerald-200', dot: 'bg-emerald-500', ring: 'ring-emerald-500' },
+    { group: 'Scores' as const, color: PEACH, tint: 'border-[#f2d3c1] bg-[#fbeee6]/70 dark:border-[#5a3a28] dark:bg-[#3a2418]/40', value: 'text-[#8a4a2b] dark:text-[#f2b594]', dot: 'bg-[#d98862]', ring: 'ring-[#d98862]', badge: 'bg-[#f9dccb] text-[#c2693f] dark:bg-[#d98862]/20 dark:text-[#f2b594]' },
+    { group: 'Body measurements' as const, color: BLUE, tint: 'border-blue-200 bg-blue-50/60 dark:border-blue-900 dark:bg-blue-950/30', value: 'text-blue-800 dark:text-blue-200', dot: 'bg-blue-500', ring: 'ring-blue-500', badge: 'bg-blue-100 text-blue-600 dark:bg-blue-500/20 dark:text-blue-300' },
+    { group: 'Strength and mobility' as const, color: GREEN, tint: 'border-emerald-200 bg-emerald-50/60 dark:border-emerald-900 dark:bg-emerald-950/30', value: 'text-emerald-800 dark:text-emerald-200', dot: 'bg-emerald-500', ring: 'ring-emerald-500', badge: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-300' },
 ];
 
 const filters = ['All', 'Upper body', 'Lower body', 'Cardio'] as const;
@@ -106,6 +147,31 @@ function sinceFirst(metric: BodyMetric): string {
     return diff === 0 ? `No change since ${since}` : `${diff > 0 ? '+' : ''}${diff} ${metric.group === 'Scores' ? 'points' : metric.unit} since ${since}`;
 }
 
+// An odd card out on the last row stretches across it, so no slot sits empty.
+function isLoneLast(group: string, index: number): boolean {
+    const total = cards(group).length;
+
+    return total % 2 === 1 && index === total - 1;
+}
+
+// One icon per measurement, shown on its card.
+const metricIcons: Record<string, Component> = {
+    metabolic_score: Zap,
+    inflammatory_score: Flame,
+    recovery_score: BatteryCharging,
+    liver_gut_score: Salad,
+    risk_score: ShieldAlert,
+    height_cm: Ruler,
+    weight_kg: Scale,
+    waist_cm: Ruler,
+    systolic_bp: HeartPulse,
+    diastolic_bp: Heart,
+    grip_left_kg: Hand,
+    grip_right_kg: Hand,
+    chair_stand_reps: Armchair,
+    walk_6min_m: Footprints,
+};
+
 function select(key: string): void {
     selectedKey.value = key;
     open.value = true;
@@ -114,17 +180,21 @@ function select(key: string): void {
 
 <template>
     <section class="space-y-4">
-        <p v-if="metrics.length === 0" class="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-            No measurements yet. Record a functional assessment and they will appear here, with their trend.
-        </p>
+        <template v-if="metrics.length === 0">
+            <p class="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+                No measurements yet. Record a functional assessment and they will appear here, with their trend.
+            </p>
+            <slot name="after-scores" />
+        </template>
 
         <div v-else class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
             <div class="space-y-5">
-                <section v-for="section in shownSections" :key="section.group" class="space-y-3">
+                <template v-for="section in shownSections" :key="section.group">
+                <section class="space-y-3">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <h2 class="flex items-center gap-2 text-sm font-semibold tracking-wide uppercase">
                             <span class="size-2 rounded-full" :class="section.dot" />
-                            {{ section.group }}
+                            {{ section.group === 'Scores' ? 'Biological Score' : section.group }}
                             <Info class="size-3.5 text-muted-foreground" aria-hidden="true" />
                         </h2>
                         <Button v-if="section.group === 'Body measurements' && canEdit" type="button" size="sm" variant="outline" @click="$emit('edit')">
@@ -147,16 +217,21 @@ function select(key: string): void {
 
                     <div class="grid gap-3 sm:grid-cols-2">
                         <button
-                            v-for="metric in cards(section.group)"
+                            v-for="(metric, index) in cards(section.group)"
                             :key="metric.key"
                             type="button"
                             class="group rounded-lg border p-3 text-left transition-shadow hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                            :class="[section.tint, selectedKey === metric.key && 'ring-2 ring-offset-1', selectedKey === metric.key && section.ring]"
+                            :class="[section.tint, selectedKey === metric.key && 'ring-2 ring-offset-1', selectedKey === metric.key && section.ring, isLoneLast(section.group, index) && 'sm:col-span-2']"
                             :aria-pressed="selectedKey === metric.key"
                             @click="select(metric.key)"
                         >
                             <div class="flex items-center justify-between text-xs text-muted-foreground">
-                                <span class="truncate text-foreground/80">{{ metric.label }}</span>
+                                <span class="flex min-w-0 items-center gap-2">
+                                    <span v-if="metricIcons[metric.key]" class="flex size-6 shrink-0 items-center justify-center rounded-full" :class="section.badge">
+                                        <component :is="metricIcons[metric.key]" class="size-3.5" aria-hidden="true" />
+                                    </span>
+                                    <span class="truncate text-foreground/80">{{ metric.label }}</span>
+                                </span>
                                 <ChevronDown class="size-3.5 shrink-0" aria-hidden="true" />
                             </div>
                             <div class="mt-1 flex items-end justify-between gap-2">
@@ -184,16 +259,53 @@ function select(key: string): void {
                     </div>
                     <p v-if="cards(section.group).length === 0" class="text-sm text-muted-foreground">Nothing recorded here yet.</p>
                 </section>
+                <!-- Extra content shown between the scores and the body measurements. -->
+                <slot v-if="section.group === 'Scores'" name="after-scores" />
+                </template>
             </div>
 
             <section class="space-y-3 self-start rounded-lg border p-4 lg:sticky lg:top-4">
                 <h2 class="text-center text-sm font-semibold tracking-wide uppercase">Interactive body map and metrics overview</h2>
 
+                <div v-if="idealToggle" class="flex justify-center">
+                    <Button type="button" size="sm" :variant="showIdeal ? 'default' : 'outline'" :aria-pressed="showIdeal" @click="showIdeal = !showIdeal">
+                        <Target class="size-4" aria-hidden="true" />
+                        {{ showIdeal ? 'Back to current values' : 'Ideal values' }}
+                    </Button>
+                </div>
+
                 <div class="p-2">
-                    <BodyFigure :metrics="metrics" :selected="selectedKey" :hidden="hidden" @select="select" />
+                    <BodyFigure :metrics="metrics" :selected="selectedKey" :hidden="hidden" :ideal="showIdeal" @select="select" />
                     <div class="flex justify-center gap-4 pb-1 text-xs text-muted-foreground">
                         <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-blue-500" /> Body measurements</span>
                         <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-emerald-500" /> Strength &amp; mobility</span>
+                    </div>
+                    <!-- The colour of each point and number says where the reading sits. -->
+                    <div v-if="showIdeal && editIdealFor !== undefined" class="mx-2 mb-2 space-y-2 rounded-md border bg-muted/30 p-3">
+                        <p class="text-xs font-medium">Correct the ideal range for this patient</p>
+                        <p class="text-[11px] text-muted-foreground">Type a limit such as &lt;120 or ≥27, or a range such as 58–76. Clear the box and save to go back to the calculated range.</p>
+                        <form
+                            v-for="metric in editable"
+                            :key="metric.key"
+                            class="grid grid-cols-[1fr_7rem_auto] items-center gap-2 text-xs"
+                            @submit.prevent="saveIdeal(metric, draftOf(metric).trim() || null)"
+                        >
+                            <label :for="`ideal-${metric.key}`" class="truncate">
+                                {{ metric.label }}
+                                <span v-if="metric.ideal_custom" class="ml-1 rounded-full bg-[#fbeee6] px-1.5 py-0.5 text-[10px] text-[#8a4a2b]">edited</span>
+                            </label>
+                            <Input :id="`ideal-${metric.key}`" :model-value="draftOf(metric)" class="h-8 text-xs" maxlength="40" @update:model-value="drafts[metric.key] = String($event)" />
+                            <Button type="submit" size="sm" variant="outline" class="h-8" :disabled="saving === metric.key">Save</Button>
+                            <p v-if="errors[metric.key]" class="col-span-3 text-[11px] text-destructive">{{ errors[metric.key] }}</p>
+                        </form>
+                    </div>
+                    <p v-if="showIdeal" class="px-4 pb-1 text-center text-xs text-muted-foreground">
+                        The range worth aiming for at each point, for this person's height, sex and age, with the current reading underneath.
+                    </p>
+                    <div v-else class="flex flex-wrap justify-center gap-x-4 gap-y-1 pb-1 text-xs text-muted-foreground">
+                        <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-[#2fa37a]" /> Within range</span>
+                        <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-[#e8a020]" /> Worth watching</span>
+                        <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-[#e0483e]" /> Needs attention</span>
                     </div>
                 </div>
             </section>

@@ -8,6 +8,7 @@ use App\Http\Controllers\Compliance\AnalyticsController;
 use App\Http\Controllers\Compliance\AuditLogController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GoalsController;
+use App\Http\Controllers\IdealRangeController;
 use App\Http\Controllers\IntakeController;
 use App\Http\Controllers\LabHistoryController;
 use App\Http\Controllers\LabReportController;
@@ -221,6 +222,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::put('intake-forms/{intakeForm}/clinical', [IntakeController::class, 'clinical'])
             ->can('manageIntake', PatientIntakeForm::class)
             ->name('intake-forms.clinical');
+        Route::put('patients/{patient}/ideal-ranges/{metric}', [IdealRangeController::class, 'update'])
+            ->can('manageIntake', PatientIntakeForm::class)
+            ->name('patients.ideal-ranges.update');
         Route::post('patients/{patient}/goals', [GoalsController::class, 'store'])
             ->can('manageIntake', PatientIntakeForm::class)
             ->name('patients.goals.store');

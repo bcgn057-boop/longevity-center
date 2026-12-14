@@ -3,6 +3,8 @@ export type Option = { value: string; label: string };
 export type PrescriptionOptions = {
     types: Option[];
     frequencies: Option[];
+    // The therapies a "Therapies" item can be named after.
+    therapies: string[];
 };
 
 // Shown as "completed" once an active prescription's end date has passed.

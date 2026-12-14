@@ -115,13 +115,14 @@ final class PrescriptionPresenter
     }
 
     /**
-     * @return array<string, array<int, array{value: string, label: string}>>
+     * @return array<string, array<int, mixed>>
      */
     public static function options(): array
     {
         return [
-            'types' => array_map(fn (ProtocolItemType $type) => ['value' => $type->value, 'label' => $type->label()], ProtocolItemType::cases()),
+            'types' => array_map(fn (ProtocolItemType $type) => ['value' => $type->value, 'label' => $type->label()], ProtocolItemType::selectable()),
             'frequencies' => array_map(fn (ProtocolFrequency $frequency) => ['value' => $frequency->value, 'label' => $frequency->label()], ProtocolFrequency::cases()),
+            'therapies' => Therapies::ALL,
         ];
     }
 

@@ -81,6 +81,7 @@ enum AuditEvent: string
     // Functional assessments
     case AssessmentRecorded = 'assessment.recorded';
     case AssessmentsViewed = 'assessment.viewed';
+    case AssessmentIdealSet = 'assessment.ideal_set';
 
     // Intake questionnaires
     case IntakeStarted = 'intake.started';

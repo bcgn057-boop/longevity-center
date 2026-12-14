@@ -57,7 +57,7 @@ function submit(): void {
 <template>
     <form class="space-y-6 rounded-lg border p-4" @submit.prevent="submit">
         <div>
-            <h2 class="text-base font-medium">New prescription</h2>
+            <h2 class="text-base font-medium">New protocol</h2>
             <p class="text-sm text-muted-foreground">
                 The patient sees each item's name, dose, instructions and how
                 often to follow it. Your notes are for clinic staff only.
@@ -149,7 +149,7 @@ function submit(): void {
 
         <div class="flex gap-2">
             <Button type="submit" :disabled="form.processing">
-                Issue prescription
+                Create protocol
             </Button>
             <Button type="button" variant="ghost" @click="emit('done')">
                 Cancel

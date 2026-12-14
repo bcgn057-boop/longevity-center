@@ -7,6 +7,10 @@ export type BodyMetric = {
     // Y-m-d of the latest reading.
     date: string;
     status: { text: string; tone: 'good' | 'warn' | 'bad' } | null;
+    // The range worth aiming for, short ("<120", "≥27", "58–76"); null when there is no target.
+    ideal: string | null;
+    // True where a clinician set this range, rather than it being calculated.
+    ideal_custom?: boolean;
     // Oldest first.
     series: { date: string; value: number }[];
 };

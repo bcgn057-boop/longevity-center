@@ -73,7 +73,7 @@ const adherence = computed(() => props.metrics.adherence);
             <h2 class="text-base font-medium">Protocols</h2>
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <StatTile
-                    label="Prescriptions in effect today"
+                    label="Protocols in effect today"
                     :value="metrics.prescriptions.in_effect"
                 />
                 <StatTile
@@ -81,7 +81,7 @@ const adherence = computed(() => props.metrics.adherence);
                     :value="metrics.prescriptions.patients_on_protocol"
                 />
                 <StatTile
-                    label="Prescriptions issued"
+                    label="Protocols created"
                     :value="metrics.prescriptions.issued"
                     detail="In this period"
                 />

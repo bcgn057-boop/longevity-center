@@ -255,3 +255,49 @@ test('the patient record links clinicians to prescriptions', function (UserRole 
     'clinic admin' => [UserRole::ClinicAdmin, false],
     'super admin' => [UserRole::SuperAdmin, false],
 ]);
+
+test('the protocol form offers the clinic\'s categories and therapies', function () {
+    $this->actingAs($this->doctor)
+        ->get(route('patients.prescriptions.index', $this->patient))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('options.types', fn ($types) => collect($types)->pluck('label')->all() === ['Nutrition', 'Sample diet plan', 'Exercise plan', 'Supplements', 'Medications', 'Therapies'])
+            ->where('options.therapies', [
+                'HBOT', 'IHHT', 'Red light', 'NIR', 'FIR sauna', 'IV therapy', 'TPE', 'MAHT', 'EBOO',
+                'Shock wave', 'Laser', 'Kegels chair', 'Lymphatic drainage', 'Sound healing', 'Low level light',
+            ]));
+});
+
+test('a therapy in a protocol must be one of the listed therapies', function () {
+    $this->actingAs($this->doctor)
+        ->post(route('patients.prescriptions.store', $this->patient), prescriptionPayload([
+            'items' => [['type' => 'therapy', 'name' => 'Crystal healing', 'frequency' => 'weekly']],
+        ]))
+        ->assertSessionHasErrors('items.0.name');
+
+    $this->actingAs($this->doctor)
+        ->post(route('patients.prescriptions.store', $this->patient), prescriptionPayload([
+            'items' => [
+                ['type' => 'therapy', 'name' => 'HBOT', 'dosage' => '60 minutes', 'frequency' => 'weekly'],
+                ['type' => 'sample_diet_plan', 'name' => 'Vegetarian high-protein plan', 'frequency' => 'daily'],
+            ],
+        ]))
+        ->assertSessionHasNoErrors();
+
+    expect(ProtocolItem::all()->firstWhere('name', 'HBOT')->type->label())->toBe('Therapies');
+});
+
+test('an item\'s instructions can run to a full day\'s diet plan', function () {
+    $plan = str_repeat("Lunch: dal, roti and salad.\n", 60);
+
+    $this->actingAs($this->doctor)
+        ->post(route('patients.prescriptions.store', $this->patient), prescriptionPayload([
+            'items' => [['type' => 'sample_diet_plan', 'name' => 'Sample vegetarian day', 'instructions' => $plan, 'frequency' => 'as_needed']],
+        ]))
+        ->assertSessionHasNoErrors();
+
+    $this->actingAs($this->doctor)
+        ->post(route('patients.prescriptions.store', $this->patient), prescriptionPayload([
+            'items' => [['type' => 'sample_diet_plan', 'name' => 'Too long', 'instructions' => str_repeat('x', 2001), 'frequency' => 'as_needed']],
+        ]))
+        ->assertSessionHasErrors('items.0.instructions');
+});

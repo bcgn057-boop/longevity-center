@@ -132,11 +132,6 @@ const tabs = computed(() =>
             shown: props.goals !== null,
         },
         {
-            key: 'calculators',
-            label: 'Calculators',
-            shown: props.can.useCalculators,
-        },
-        {
             key: 'body-map',
             label: 'Body map',
             shown: props.can.viewAssessments,
@@ -165,8 +160,9 @@ const tabs = computed(() =>
     ].filter((tab) => tab.shown),
 );
 
+const initialTab = props.tab === 'calculators' ? 'body-map' : props.tab;
 const active = ref(
-    tabs.value.some((tab) => tab.key === props.tab) ? props.tab : 'overview',
+    tabs.value.some((tab) => tab.key === initialTab) ? initialTab : 'overview',
 );
 
 // The intake tab loads (and is audited) the first time it opens; the other
@@ -183,16 +179,18 @@ function selectTab(key: string): void {
         return;
     }
 
-    if (key === 'calculators' && props.calculatorInputs === undefined) {
-        router.reload({ only: ['calculatorInputs'], data: { tab: key } });
+    // The body map and the calculators beside it load together, in one request.
+    if (key === 'body-map') {
+        const missing = [
+            ...(props.bodyMap === undefined ? ['bodyMap'] : []),
+            ...(props.can.useCalculators && props.calculatorInputs === undefined ? ['calculatorInputs'] : []),
+        ];
 
-        return;
-    }
+        if (missing.length > 0) {
+            router.reload({ only: missing, data: { tab: key } });
 
-    if (key === 'body-map' && props.bodyMap === undefined) {
-        router.reload({ only: ['bodyMap'], data: { tab: key } });
-
-        return;
+            return;
+        }
     }
 
     const url = new URL(window.location.href);
@@ -204,7 +202,7 @@ function selectTab(key: string): void {
 <template>
     <Head :title="patient.full_name" />
 
-    <div class="flex h-full flex-1 flex-col gap-8 p-4" :class="active === 'body-map' || active === 'calculators' ? 'max-w-7xl' : active === 'overview' ? 'max-w-6xl' : 'max-w-5xl'">
+    <div class="flex h-full flex-1 flex-col gap-8 p-4" :class="active === 'body-map' ? 'max-w-7xl' : active === 'overview' ? 'max-w-6xl' : 'max-w-5xl'">
         <div class="flex flex-wrap items-start justify-between gap-4">
             <div>
                 <h1 class="text-xl font-semibold">{{ patient.full_name }}</h1>
@@ -234,11 +232,8 @@ function selectTab(key: string): void {
                 </Button>
                 <Button v-if="can.viewPrescriptions" as-child>
                     <Link :href="prescriptionsIndex(patient.id)">
-                        Prescriptions
+                        Protocols
                     </Link>
-                </Button>
-                <Button v-if="can.useCalculators" variant="outline" @click="selectTab('calculators')">
-                    Calculators
                 </Button>
                 <Button v-if="can.update" variant="outline" as-child>
                     <Link :href="edit(patient.id)">Edit</Link>
@@ -498,19 +493,23 @@ function selectTab(key: string): void {
                 v-if="bodyMap"
                 :metrics="bodyMap"
                 :can-edit="can.manageIntake"
+                ideal-toggle
+                :edit-ideal-for="can.manageIntake ? patient.id : undefined"
                 @edit="selectTab('assessment')"
-            />
+            >
+                <template #after-scores>
+                    <section v-if="can.useCalculators">
+                        <CalculatorGrid
+                            compact
+                            collapsible
+                            embedded
+                            :sex="patient.sex === 'female' ? 'women' : patient.sex === 'male' ? 'men' : undefined"
+                            :prefill="calculatorInputs ?? undefined"
+                        />
+                    </section>
+                </template>
+            </BodyMapTab>
             <p v-else class="text-sm text-muted-foreground">Loading…</p>
-        </div>
-
-        <div
-            v-if="can.useCalculators"
-            v-show="active === 'calculators'"
-            id="panel-calculators"
-            role="tabpanel"
-            aria-labelledby="tab-calculators"
-        >
-            <CalculatorGrid :prefill="calculatorInputs ?? undefined" />
         </div>
 
         <div

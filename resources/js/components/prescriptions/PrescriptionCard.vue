@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
-import { History, Plus } from '@lucide/vue';
+import { Calendar, CircleX, FileText, History, Pencil, Plus, SlidersHorizontal, User } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import InputError from '@/components/InputError.vue';
 import AdjustItemDialog from '@/components/prescriptions/AdjustItemDialog.vue';
@@ -23,6 +23,8 @@ import {
     emptyItemRow,
     formatDateTime,
     formatDay,
+    groupByType,
+    styleFor,
     textareaClass,
 } from '@/lib/prescriptions';
 import { discontinue, update } from '@/routes/prescriptions';
@@ -58,6 +60,8 @@ const replaced = computed(
 const currentItems = computed(() =>
     props.prescription.items.filter((item) => item.current),
 );
+// The current items, grouped by type.
+const groupedItems = computed(() => groupByType(currentItems.value));
 // Stopped outright, not replaced by an adjustment.
 const stoppedItems = computed(() =>
     props.prescription.items.filter(
@@ -185,32 +189,44 @@ function submitStop(): void {
 </script>
 
 <template>
-    <article class="space-y-4 rounded-lg border p-4">
-        <header class="flex flex-wrap items-start justify-between gap-3">
+    <article class="space-y-4 rounded-xl border bg-card p-4 shadow-xs">
+        <header
+            class="-mx-4 -mt-4 flex flex-wrap items-start justify-between gap-3 rounded-t-xl border-b border-l-4 border-b-[#f2d3c1] border-l-[#d98862] bg-[#fbeee6] px-4 py-4 dark:border-b-[#5a3a28] dark:bg-[#3a2418]/60"
+        >
             <div class="space-y-1">
                 <div class="flex flex-wrap items-center gap-2">
-                    <h2 class="text-base font-semibold">
+                    <h2 class="text-lg font-bold text-[#5c2f18] dark:text-[#f6c9ae]">
                         {{ prescription.title }}
                     </h2>
-                    <Badge :variant="statusVariant()">
+                    <Badge
+                        :variant="statusVariant()"
+                        :class="prescription.status === 'active' ? 'border-transparent bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300' : ''"
+                    >
                         {{ prescription.status_label }}
                     </Badge>
                 </div>
-                <p class="text-sm text-muted-foreground">
-                    {{ formatDay(prescription.starts_on) }} –
-                    {{
-                        prescription.ends_on
-                            ? formatDay(prescription.ends_on)
-                            : 'ongoing'
-                    }}
-                    · Prescribed by {{ prescription.prescriber ?? '—' }}
+                <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+                    <span class="flex items-center gap-1.5">
+                        <Calendar class="size-3.5" aria-hidden="true" />
+                        {{ formatDay(prescription.starts_on) }} –
+                        {{
+                            prescription.ends_on
+                                ? formatDay(prescription.ends_on)
+                                : 'ongoing'
+                        }}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span class="flex items-center gap-1.5">
+                        <User class="size-3.5" aria-hidden="true" />
+                        Prescribed by {{ prescription.prescriber ?? '—' }}
+                    </span>
                 </p>
             </div>
 
             <div v-if="manageable" class="flex flex-wrap gap-2">
                 <Dialog v-model:open="addOpen">
                     <DialogTrigger as-child>
-                        <Button variant="outline" size="sm">
+                        <Button size="sm">
                             <Plus class="size-4" /> Add item
                         </Button>
                     </DialogTrigger>
@@ -250,12 +266,12 @@ function submitStop(): void {
                 <Dialog v-model:open="editOpen">
                     <DialogTrigger as-child>
                         <Button variant="outline" size="sm" @click="openEdit">
-                            Edit
+                            <Pencil class="size-3.5" /> Edit
                         </Button>
                     </DialogTrigger>
                     <DialogContent>
                         <DialogHeader>
-                            <DialogTitle>Edit prescription</DialogTitle>
+                            <DialogTitle>Edit protocol</DialogTitle>
                             <DialogDescription>
                                 To change an item, adjust it instead so its
                                 history is kept.
@@ -318,17 +334,23 @@ function submitStop(): void {
 
                 <Dialog v-model:open="discontinueOpen">
                     <DialogTrigger as-child>
-                        <Button variant="outline" size="sm">Discontinue</Button>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            class="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40"
+                        >
+                            Discontinue
+                        </Button>
                     </DialogTrigger>
                     <DialogContent>
                         <DialogHeader>
                             <DialogTitle
-                                >Discontinue this prescription?</DialogTitle
+                                >Discontinue this protocol?</DialogTitle
                             >
                             <DialogDescription>
                                 Every item stops today and the patient no longer
-                                sees it. This cannot be undone; issue a new
-                                prescription to restart. The reason is recorded
+                                sees it. This cannot be undone; create a new
+                                protocol to restart. The reason is recorded
                                 with your name.
                             </DialogDescription>
                         </DialogHeader>
@@ -364,9 +386,15 @@ function submitStop(): void {
             </div>
         </header>
 
-        <p v-if="prescription.notes" class="text-sm whitespace-pre-line">
-            <span class="text-muted-foreground">Notes:</span>
-            {{ prescription.notes }}
+        <p
+            v-if="prescription.notes"
+            class="flex items-start gap-2 rounded-md border bg-muted/30 px-3 py-2 text-sm whitespace-pre-line"
+        >
+            <FileText class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <span>
+                <span class="font-medium">Notes:</span>
+                {{ prescription.notes }}
+            </span>
         </p>
         <p
             v-if="prescription.status === 'discontinued'"
@@ -386,25 +414,40 @@ function submitStop(): void {
                         <th class="px-3 py-2 font-medium">Item</th>
                         <th class="px-3 py-2 font-medium">Dose</th>
                         <th class="px-3 py-2 font-medium">How often</th>
-                        <th class="px-3 py-2 font-medium">Last 30 days</th>
-                        <th class="px-3 py-2"></th>
+                        <th class="px-3 py-2 font-medium">Last 30 days (Adherence)</th>
+                        <th class="px-3 py-2 text-right font-medium">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
-                    <template v-for="item in currentItems" :key="item.id">
+                    <template v-for="group in groupedItems" :key="group.type">
+                    <tr class="border-b" :class="styleFor(group.type).row">
+                        <th
+                            colspan="5"
+                            scope="colgroup"
+                            class="border-l-4 px-3 py-2 text-left text-xs font-semibold tracking-wide uppercase"
+                            :class="[styleFor(group.type).text, styleFor(group.type).border]"
+                        >
+                            <span class="flex items-center gap-2">
+                                <component :is="styleFor(group.type).icon" class="size-3.5" aria-hidden="true" />
+                                {{ group.label }}
+                                <span class="font-medium opacity-70">({{ group.items.length }})</span>
+                            </span>
+                        </th>
+                    </tr>
+                    <template v-for="item in group.items" :key="item.id">
                         <tr class="border-b align-top last:border-0">
                             <td class="px-3 py-2">
                                 <div class="font-medium">{{ item.name }}</div>
-                                <div class="text-xs text-muted-foreground">
-                                    {{ item.type_label }}
-                                    <span v-if="item.instructions">
-                                        · {{ item.instructions }}
-                                    </span>
+                                <div
+                                    v-if="item.instructions"
+                                    class="text-xs text-muted-foreground"
+                                >
+                                    {{ item.instructions.replace(/\s*\n+\s*/g, ' • ') }}
                                 </div>
                             </td>
                             <td class="px-3 py-2">{{ item.dosage ?? '—' }}</td>
                             <td class="px-3 py-2">
-                                {{ item.frequency_label }}
+                                {{ item.type === 'sample_diet_plan' ? '—' : item.frequency_label }}
                             </td>
                             <td class="px-3 py-2">
                                 <template v-if="adherenceRate(item) !== null">
@@ -431,7 +474,7 @@ function submitStop(): void {
                                     </div>
                                 </template>
                                 <span v-else class="text-muted-foreground">
-                                    Not started
+                                    {{ item.type === 'sample_diet_plan' ? '—' : 'Not started' }}
                                 </span>
                             </td>
                             <td class="px-3 py-2 text-right whitespace-nowrap">
@@ -452,18 +495,20 @@ function submitStop(): void {
                                 </Button>
                                 <template v-if="manageable">
                                     <Button
-                                        variant="ghost"
+                                        variant="outline"
                                         size="sm"
+                                        class="h-7 px-2 text-xs"
                                         @click="openAdjust(item)"
                                     >
-                                        Adjust
+                                        <SlidersHorizontal class="size-3" /> Adjust
                                     </Button>
                                     <Button
-                                        variant="ghost"
+                                        variant="outline"
                                         size="sm"
+                                        class="h-7 px-2 text-xs text-red-600 hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-950/40"
                                         @click="openStop(item)"
                                     >
-                                        Stop
+                                        <CircleX class="size-3" /> Stop
                                     </Button>
                                 </template>
                             </td>
@@ -510,6 +555,7 @@ function submitStop(): void {
                                 </ul>
                             </td>
                         </tr>
+                    </template>
                     </template>
                 </tbody>
             </table>

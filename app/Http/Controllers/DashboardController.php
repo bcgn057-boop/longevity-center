@@ -6,7 +6,9 @@ use App\Assessments\BodyMapPresenter;
 use App\Dashboard\DashboardData;
 use App\Enums\AppointmentStatus;
 use App\Enums\AuditEvent;
+use App\Enums\Sex;
 use App\Http\Resources\AppointmentResource;
+use App\Labs\CalculatorInputs;
 use App\Models\Appointment;
 use App\Models\Patient;
 use App\Models\Prescription;
@@ -41,6 +43,13 @@ class DashboardController extends Controller
             'appointmentDetails' => $patient ? Inertia::optional(fn () => $this->appointmentDetails($patient, $request)) : null,
             // The patient's own measurements and scores, loaded once the page is up.
             'bodyMap' => $patient ? Inertia::optional(fn () => $this->bodyMap($patient)) : null,
+            // Results of the clinical calculators from the patient's released lab reports.
+            'calculatorInputs' => $patient ? Inertia::optional(fn () => $this->calculatorInputs($patient)) : null,
+            'calculatorSex' => match ($patient?->sex) {
+                Sex::Female => 'women',
+                Sex::Male => 'men',
+                default => null,
+            },
             ...DashboardData::for($user),
         ]);
     }
@@ -56,7 +65,21 @@ class DashboardController extends Controller
 
         app(AuditLogger::class)->record(AuditEvent::AssessmentsViewed, auditable: $patient, metadata: ['context' => 'dashboard_body_map', 'results' => $assessments->count()]);
 
-        return BodyMapPresenter::metrics($assessments);
+        return BodyMapPresenter::metrics($assessments, $patient);
+    }
+
+    /**
+     * The newest released lab values the calculators use, read-only.
+     *
+     * @return array<string, array{value: string, unit: string, date: string, iso: string}>
+     */
+    private function calculatorInputs(Patient $patient): array
+    {
+        $inputs = CalculatorInputs::for($patient, releasedOnly: true);
+
+        app(AuditLogger::class)->record(AuditEvent::LabReportListed, auditable: $patient, metadata: ['context' => 'dashboard_calculators', 'results' => count($inputs)]);
+
+        return $inputs;
     }
 
     /**

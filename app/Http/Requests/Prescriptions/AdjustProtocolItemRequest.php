@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests\Prescriptions;
 
+use App\Enums\ProtocolItemType;
 use App\Models\ProtocolItem;
+use App\Prescriptions\Therapies;
 use App\Prescriptions\ProtocolItemRules;
 use BackedEnum;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -56,6 +58,14 @@ class AdjustProtocolItemRequest extends FormRequest
             $item = $this->route('protocolItem');
 
             if ($validator->errors()->isNotEmpty() || ! $item instanceof ProtocolItem) {
+                return;
+            }
+
+            $type = $this->input('type', $item->type->value);
+
+            if ($type === ProtocolItemType::Therapy->value && $this->has('name') && ! in_array($this->input('name'), Therapies::ALL, true)) {
+                $validator->errors()->add('name', 'Choose one of the listed therapies.');
+
                 return;
             }
 

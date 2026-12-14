@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { NotebookPen } from '@lucide/vue';
+import { Calendar, NotebookPen } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -15,7 +15,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
-import { formatDay, textareaClass } from '@/lib/prescriptions';
+import { formatDay, groupByType, styleFor, textareaClass } from '@/lib/prescriptions';
 import { update } from '@/routes/my-protocols/adherence';
 import { index as prescriptionsIndex } from '@/routes/patients/prescriptions';
 import type {
@@ -147,7 +147,7 @@ function dayLabel(date: string): string {
             </div>
             <Button variant="outline" as-child>
                 <Link :href="prescriptionsIndex(patient.id)">
-                    Manage prescriptions
+                    Manage protocols
                 </Link>
             </Button>
         </div>
@@ -208,13 +208,16 @@ function dayLabel(date: string): string {
             <section
                 v-for="prescription in prescriptions"
                 :key="prescription.id"
-                class="space-y-3"
+                class="space-y-4 rounded-xl border bg-card p-4 shadow-xs"
             >
-                <div>
-                    <h2 class="text-base font-medium">
+                <div
+                    class="-mx-4 -mt-4 space-y-1 rounded-t-xl border-b border-l-4 border-b-[#f2d3c1] border-l-[#d98862] bg-[#fbeee6] px-4 py-4 dark:border-b-[#5a3a28] dark:bg-[#3a2418]/60"
+                >
+                    <h2 class="text-lg font-bold text-[#5c2f18] dark:text-[#f6c9ae]">
                         {{ prescription.title }}
                     </h2>
-                    <p class="text-xs text-muted-foreground">
+                    <p class="flex items-center gap-1.5 text-sm text-muted-foreground">
+                        <Calendar class="size-3.5" aria-hidden="true" />
                         Since {{ formatDay(prescription.starts_on) }}
                         <span v-if="prescription.ends_on">
                             · until {{ formatDay(prescription.ends_on) }}
@@ -252,8 +255,25 @@ function dayLabel(date: string): string {
                             </tr>
                         </thead>
                         <tbody>
+                            <template
+                                v-for="group in groupByType(prescription.items)"
+                                :key="group.type"
+                            >
+                            <tr class="border-b" :class="styleFor(group.type).row">
+                                <th
+                                    :colspan="days.length + 1"
+                                    scope="colgroup"
+                                    class="border-l-4 px-3 py-2 text-left text-xs font-semibold tracking-wide uppercase"
+                                    :class="[styleFor(group.type).text, styleFor(group.type).border]"
+                                >
+                                    <span class="flex items-center gap-2">
+                                        <component :is="styleFor(group.type).icon" class="size-3.5" aria-hidden="true" />
+                                        {{ group.label }}
+                                    </span>
+                                </th>
+                            </tr>
                             <tr
-                                v-for="item in prescription.items"
+                                v-for="item in group.items"
                                 :key="item.id"
                                 class="border-b align-middle last:border-0"
                             >
@@ -267,13 +287,15 @@ function dayLabel(date: string): string {
                                             · {{ item.dosage }}
                                         </span>
                                     </div>
-                                    <div class="text-xs text-muted-foreground">
-                                        {{ item.type_label }} ·
+                                    <div
+                                        v-if="item.type !== 'sample_diet_plan'"
+                                        class="text-xs text-muted-foreground"
+                                    >
                                         {{ item.frequency_label }}
                                     </div>
                                     <div
                                         v-if="item.instructions"
-                                        class="text-xs"
+                                        class="text-xs whitespace-pre-line"
                                     >
                                         {{ item.instructions }}
                                     </div>
@@ -320,6 +342,7 @@ function dayLabel(date: string): string {
                                     >
                                 </td>
                             </tr>
+                            </template>
                         </tbody>
                     </table>
                 </div>
