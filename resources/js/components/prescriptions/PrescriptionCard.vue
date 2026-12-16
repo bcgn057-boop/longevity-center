@@ -5,6 +5,7 @@ import { computed, ref } from 'vue';
 import InputError from '@/components/InputError.vue';
 import AdjustItemDialog from '@/components/prescriptions/AdjustItemDialog.vue';
 import ProtocolItemFields from '@/components/prescriptions/ProtocolItemFields.vue';
+import WeeklyCheckinGrid from '@/components/prescriptions/WeeklyCheckinGrid.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -86,7 +87,12 @@ function history(item: StaffProtocolItem): StaffProtocolItem[] {
     return versions;
 }
 
+// The patient's weekly check-ins when they have given any, else the daily ticks.
 function adherenceRate(item: StaffProtocolItem): number | null {
+    if (item.adherence.weekly.score !== null) {
+        return item.adherence.weekly.score;
+    }
+
     return item.adherence.scheduled === 0
         ? null
         : Math.round((item.adherence.taken / item.adherence.scheduled) * 100);
@@ -467,7 +473,12 @@ function submitStop(): void {
                                             {{ adherenceRate(item) }}%
                                         </span>
                                     </div>
-                                    <div class="text-xs text-muted-foreground">
+                                    <div v-if="item.adherence.weekly.score !== null" class="text-xs text-muted-foreground">
+                                        {{ item.adherence.weekly.checked }} of
+                                        {{ item.adherence.weekly.due }} weekly
+                                        check-ins
+                                    </div>
+                                    <div v-else class="text-xs text-muted-foreground">
                                         {{ item.adherence.taken }} of
                                         {{ item.adherence.scheduled }} days
                                         ticked
@@ -566,6 +577,8 @@ function submitStop(): void {
         >
             No current items.
         </p>
+
+        <WeeklyCheckinGrid :prescription="prescription" />
 
         <details v-if="stoppedItems.length" class="text-sm">
             <summary class="cursor-pointer text-muted-foreground">

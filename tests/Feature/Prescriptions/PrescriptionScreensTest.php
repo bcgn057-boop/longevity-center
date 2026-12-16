@@ -117,7 +117,9 @@ describe('the prescriptions screen', function () {
                 ->where('prescriptions.0.items.1.id', $adjusted->id)
                 ->where('prescriptions.0.items.1.dosage', '4000 IU')
                 ->where('prescriptions.0.items.1.adjustment_reason', 'Still low on retest')
-                ->where('prescriptions.0.items.1.adherence', ['taken' => 1, 'scheduled' => 3])
+                ->where('prescriptions.0.items.1.adherence.taken', 1)
+                ->where('prescriptions.0.items.1.adherence.scheduled', 3)
+                ->where('prescriptions.0.items.1.adherence.weekly.score', null)
                 ->where('prescriptions.1.status', 'completed')
                 ->has('options.types')
                 ->has('options.frequencies'));

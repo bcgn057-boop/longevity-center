@@ -8,6 +8,7 @@ use App\Http\Controllers\Compliance\AnalyticsController;
 use App\Http\Controllers\Compliance\AuditLogController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GoalsController;
+use App\Http\Controllers\WeeklyCheckinController;
 use App\Http\Controllers\IdealRangeController;
 use App\Http\Controllers\IntakeController;
 use App\Http\Controllers\LabHistoryController;
@@ -289,6 +290,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('my-health-questionnaire/{form}', [MyIntakeController::class, 'show'])->whereNumber('form')->name('my-intake.show');
         Route::put('my-health-questionnaire/{form}', [MyIntakeController::class, 'update'])->whereNumber('form')->name('my-intake.update');
         Route::post('my-health-questionnaire/{form}/submit', [MyIntakeController::class, 'submit'])->whereNumber('form')->name('my-intake.submit');
+        Route::put('my-protocols/{prescription}/weeks/{week}/checkin', [WeeklyCheckinController::class, 'update'])
+            ->whereNumber(['prescription', 'week'])
+            ->name('my-protocols.checkin.update');
         Route::put('my-protocols/items/{item}/adherence', [AdherenceController::class, 'update'])
             ->whereNumber('item')
             ->name('my-protocols.adherence.update');

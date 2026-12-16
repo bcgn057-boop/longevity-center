@@ -8,6 +8,7 @@ import ColumnChart from '@/components/dashboard/ColumnChart.vue';
 import CalculatorGrid from '@/components/calculators/CalculatorGrid.vue';
 import type { Prefill } from '@/components/calculators/CalculatorGrid.vue';
 import BodyMapTab from '@/components/patients/BodyMapTab.vue';
+import WeeklyCheckin from '@/components/prescriptions/WeeklyCheckin.vue';
 import { dashboardIcons } from '@/components/dashboard/icons';
 import { toneFor } from '@/components/dashboard/tones';
 import BadgeStatusPill from '@/components/ui/intelly/BadgeStatusPill.vue';
@@ -19,9 +20,8 @@ import { dashboard } from '@/routes';
 import { index as appointmentsIndex } from '@/routes/appointments';
 import { index as myAppointments } from '@/routes/my-appointments';
 import { index as myProtocols } from '@/routes/my-protocols';
-import { update as updateAdherence } from '@/routes/my-protocols/adherence';
 import { index as patientsIndex } from '@/routes/patients';
-import type { BodyMetric, DashboardAction, DashboardOverview, DashboardSection } from '@/types';
+import type { BodyMetric, DashboardAction, DashboardOverview, DashboardSection, PatientPrescription } from '@/types';
 
 const props = defineProps<{
     greeting: string;
@@ -41,17 +41,8 @@ const props = defineProps<{
     calculatorInputs?: Prefill | null;
     // Sets the calculators' reference ranges; null when not recorded as female or male.
     calculatorSex?: 'women' | 'men' | null;
-    protocolDetails?: {
-        id: number;
-        protocol: string;
-        name: string;
-        dosage: string | null;
-        instructions: string | null;
-        frequency_label: string;
-        date: string;
-        taken: boolean;
-        notes: string | null;
-    }[];
+    // The patient's protocols with their weeks; undefined until the card is opened.
+    weeklyCheckin?: PatientPrescription[];
     appointmentDetails?: {
         id: number;
         date_label: string;
@@ -94,7 +85,7 @@ const todayLabel = computed(() => {
 });
 
 const panelProps = {
-    protocol: 'protocolDetails',
+    protocol: 'weeklyCheckin',
     appointments: 'appointmentDetails',
 } as const;
 
@@ -128,26 +119,6 @@ onMounted(() => {
         router.reload({ only: ['bodyMap', 'calculatorInputs'] });
     }
 });
-
-const ticking = ref<number | null>(null);
-
-function tick(item: NonNullable<typeof props.protocolDetails>[number]): void {
-    if (ticking.value !== null) {
-        return;
-    }
-
-    ticking.value = item.id;
-    router.put(
-        updateAdherence(item.id).url,
-        { date: item.date, taken: !item.taken, notes: item.notes ?? '' },
-        {
-            preserveScroll: true,
-            // Refresh the card counts along with the ticked item.
-            only: ['sections', 'protocolDetails'],
-            onFinish: () => (ticking.value = null),
-        },
-    );
-}
 
 // Every card shares the warm peach surface.
 const toneAt = (_index: number): CardTone => 'yellow';
@@ -306,7 +277,7 @@ function shiftMonth(delta: number) {
             <div class="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
                 <div class="grid gap-4 sm:grid-cols-2">
                     <button
-                        v-for="card in [{ key: 'protocol', title: 'Today\'s protocol', text: 'Tick off what you have taken', icon: ListChecks }, { key: 'appointments', title: 'Upcoming appointments', text: 'Times, therapists and your doctor', icon: CalendarCheck }]"
+                        v-for="card in [{ key: 'protocol', title: 'Weekly check-in', text: 'One check-in for your whole week', icon: ListChecks }, { key: 'appointments', title: 'Upcoming appointments', text: 'Times, therapists and your doctor', icon: CalendarCheck }]"
                         :key="card.key"
                         type="button"
                         :aria-expanded="openPanel === card.key"
@@ -332,61 +303,24 @@ function shiftMonth(delta: number) {
                     </Link>
                 </section>
             </div>
-                <section
-                    v-if="openPanel === 'protocol'"
-                    class="space-y-3 rounded-card bg-surface p-card shadow-soft"
-                >
+                <section v-if="openPanel === 'protocol'" class="space-y-3 rounded-card bg-surface p-card shadow-soft">
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                        <h3 class="text-base font-semibold">Today's protocol</h3>
-                        <Link
-                            :href="myProtocols()"
-                            class="text-sm text-brand-ink underline-offset-4 hover:underline"
-                        >
+                        <h3 class="text-base font-semibold">Weekly check-in</h3>
+                        <Link :href="myProtocols()" class="text-sm text-brand-ink underline-offset-4 hover:underline">
                             Open full protocol
                         </Link>
                     </div>
-                    <p v-if="panelLoading && !protocolDetails" class="text-sm text-ink-muted">
-                        Loading…
+                    <p v-if="panelLoading && !weeklyCheckin" class="text-sm text-ink-muted">Loading…</p>
+                    <p v-else-if="weeklyCheckin && weeklyCheckin.length === 0" class="text-sm text-ink-muted">
+                        You have no protocols in effect today.
                     </p>
-                    <p
-                        v-else-if="protocolDetails && protocolDetails.length === 0"
-                        class="text-sm text-ink-muted"
-                    >
-                        Nothing to tick off today.
-                    </p>
-                    <ul v-else class="divide-y">
-                        <li
-                            v-for="item in protocolDetails"
-                            :key="item.id"
-                            class="flex items-start gap-3 py-3"
-                        >
-                            <input
-                                :id="`dash-item-${item.id}`"
-                                type="checkbox"
-                                class="mt-1 size-4 accent-brand"
-                                :checked="item.taken"
-                                :disabled="ticking === item.id"
-                                @change="tick(item)"
-                            />
-                            <label :for="`dash-item-${item.id}`" class="min-w-0 flex-1 cursor-pointer">
-                                <span
-                                    class="block text-sm font-medium"
-                                    :class="item.taken && 'text-ink-muted line-through'"
-                                >
-                                    {{ item.name }}
-                                    <span v-if="item.dosage" class="font-normal text-ink-muted">
-                                        · {{ item.dosage }}
-                                    </span>
-                                </span>
-                                <span class="block text-xs text-ink-muted">
-                                    {{ item.protocol }} · {{ item.frequency_label }}
-                                </span>
-                                <span v-if="item.instructions" class="block text-xs text-ink-muted">
-                                    {{ item.instructions }}
-                                </span>
-                            </label>
-                        </li>
-                    </ul>
+                    <WeeklyCheckin
+                        v-for="prescription in weeklyCheckin"
+                        v-else
+                        :key="prescription.id"
+                        :prescription="prescription"
+                        :reload-only="['weeklyCheckin']"
+                    />
                 </section>
 
                 <section

@@ -89,7 +89,7 @@ class AdherenceController extends Controller
 
         $prescriptions = $patient->prescriptions()
             ->inEffect()
-            ->with(['currentItems.adherences' => fn ($query) => $query->whereDate('scheduled_date', '>=', $days[0])])
+            ->with(['weeklyCheckins', 'currentItems.adherences' => fn ($query) => $query->whereDate('scheduled_date', '>=', $days[0])])
             ->orderBy('starts_on')
             ->orderBy('id')
             ->get();

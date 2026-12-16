@@ -48,6 +48,7 @@ class BiomarkerSeeder extends Seeder
             ['dhea_s', 'DHEA-S', ['µg/dL', 'µmol/L']],
             ['cortisol_am', 'Morning cortisol', ['µg/dL', 'nmol/L']],
             ['igf_1', 'IGF-1', ['ng/mL', 'nmol/L']],
+            ['dhea_unconjugated', 'DHEA (unconjugated)', ['nmol/L', 'ng/dL', 'ng/mL']],
         ],
         'thyroid' => [
             ['tsh', 'TSH', ['mIU/L']],
@@ -59,6 +60,9 @@ class BiomarkerSeeder extends Seeder
             ['vitamin_b12', 'Vitamin B12', ['pg/mL', 'pmol/L']],
             ['ferritin', 'Ferritin', ['ng/mL', 'µg/L']],
             ['omega3_index', 'Omega-3 index', ['%']],
+            ['iron_serum', 'Serum iron', ['µg/dL', 'µmol/L']],
+            ['uibc', 'Unsaturated iron-binding capacity (UIBC)', ['µg/dL', 'µmol/L']],
+            ['tibc', 'Total iron-binding capacity (TIBC)', ['µg/dL', 'µmol/L']],
         ],
         'kidney' => [
             ['creatinine', 'Creatinine', ['mg/dL', 'µmol/L']],
@@ -73,6 +77,9 @@ class BiomarkerSeeder extends Seeder
         ],
         'blood' => [
             ['hemoglobin', 'Hemoglobin', ['g/dL', 'g/L']],
+            ['neutrophils_abs', 'Neutrophils (absolute)', ['cells/µL']],
+            ['lymphocytes_abs', 'Lymphocytes (absolute)', ['cells/µL']],
+            ['monocytes_abs', 'Monocytes (absolute)', ['cells/µL']],
         ],
         'cellular' => [
             ['mtdna_copy_number', 'Mitochondrial DNA copy number', ['copies/cell']],

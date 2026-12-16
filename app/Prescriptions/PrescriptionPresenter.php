@@ -34,6 +34,8 @@ final class PrescriptionPresenter
     {
         $since = Carbon::parse(Prescription::today())->subDays(self::ADHERENCE_WINDOW - 1)->toDateString();
 
+        $weekly = WeeklyCheckins::present($prescription, Prescription::today());
+
         return [
             'id' => $prescription->id,
             'title' => $prescription->title,
@@ -45,6 +47,7 @@ final class PrescriptionPresenter
             'created_at' => $prescription->created_at?->toIso8601String(),
             'discontinued_at' => $prescription->discontinued_at?->toIso8601String(),
             'discontinued_reason' => $prescription->discontinued_reason,
+            'weekly' => $weekly,
             'items' => $prescription->items
                 ->map(fn (ProtocolItem $item) => [
                     ...self::item($item),
@@ -53,7 +56,7 @@ final class PrescriptionPresenter
                     'adjustment_reason' => $item->adjustment_reason,
                     'created_at' => $item->created_at?->toIso8601String(),
                     'discontinued_at' => $item->discontinued_at?->toIso8601String(),
-                    'adherence' => self::adherenceSummary($item, $since),
+                    'adherence' => self::adherenceSummary($item, $since, $weekly['weeks']),
                 ])
                 ->values()
                 ->all(),
@@ -77,6 +80,7 @@ final class PrescriptionPresenter
                 'title' => $prescription->title,
                 'starts_on' => $prescription->starts_on->toDateString(),
                 'ends_on' => $prescription->ends_on?->toDateString(),
+                ...WeeklyCheckins::present($prescription, Prescription::today()),
                 'items' => $prescription->currentItems
                     ->map(function (ProtocolItem $item) use ($days, $prescription) {
                         $item->setRelation('prescription', $prescription);
@@ -163,9 +167,14 @@ final class PrescriptionPresenter
      * Days ticked as taken out of the days the item was scheduled, within
      * the window.
      *
-     * @return array{taken: int, scheduled: int}
+     * Patients now report by the week, so `weekly` carries what their check-ins
+     * say about this item's type over the same window: fully 100%, partly 50%,
+     * not followed 0, averaged over the weeks checked in.
+     *
+     * @param  array<int, array<string, mixed>>  $weeks
+     * @return array{taken: int, scheduled: int, weekly: array{score: int|null, checked: int, due: int}}
      */
-    private static function adherenceSummary(ProtocolItem $item, string $since): array
+    private static function adherenceSummary(ProtocolItem $item, string $since, array $weeks = []): array
     {
         $scheduled = 0;
 
@@ -173,7 +182,28 @@ final class PrescriptionPresenter
             $scheduled += $item->isScheduledOn($day->toDateString()) ? 1 : 0;
         }
 
+        $points = [];
+        $due = 0;
+
+        foreach ($weeks as $week) {
+            if ($week['end'] < $since || in_array($week['state'], ['upcoming', 'in_progress'], true)) {
+                continue;
+            }
+
+            $due++;
+            $rating = $week['ratings'][$item->type->value] ?? null;
+
+            if ($rating !== null) {
+                $points[] = ['full' => 100, 'partial' => 50, 'none' => 0][$rating] ?? 0;
+            }
+        }
+
         return [
+            'weekly' => [
+                'score' => $points === [] ? null : (int) round(array_sum($points) / count($points)),
+                'checked' => count($points),
+                'due' => $due,
+            ],
             'taken' => $item->adherences
                 ->filter(fn (ProtocolAdherence $adherence) => $adherence->taken && $adherence->scheduled_date->toDateString() >= $since)
                 ->count(),

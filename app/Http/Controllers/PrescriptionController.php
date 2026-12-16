@@ -40,6 +40,7 @@ class PrescriptionController extends Controller
         $prescriptions = $patient->prescriptions()
             ->with([
                 'prescriber:id,name',
+                'weeklyCheckins',
                 'items.prescription',
                 'items.adherences' => fn ($query) => $query->whereDate('scheduled_date', '>=', $since),
             ])

@@ -134,3 +134,15 @@ test('a patient\'s dashboard gets calculator values only from their own released
         ->assertJsonPath('props.calculatorInputs.hdl_c.value', '60')
         ->assertJsonMissingPath('props.calculatorInputs.glucose_fasting');
 });
+
+test('every lab value a calculator reads is a biomarker the clinic can order and record', function () {
+    preg_match_all("/code: '([a-z0-9_]+)'/", file_get_contents(base_path('resources/js/lib/calculators.ts')), $matches);
+    $codes = array_values(array_unique($matches[1]));
+    sort($codes);
+
+    $this->seed(Database\Seeders\BiomarkerSeeder::class);
+
+    expect($codes)->not->toBeEmpty()
+        ->and(App\Models\Biomarker::whereIn('code', $codes)->orderBy('code')->pluck('code')->all())->toBe($codes)
+        ->and(array_diff($codes, App\Labs\CalculatorInputs::CODES))->toBe([]);
+});

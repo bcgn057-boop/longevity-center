@@ -83,6 +83,14 @@ class Prescription extends Model
     }
 
     /**
+     * @return HasMany<ProtocolWeeklyCheckin, $this>
+     */
+    public function weeklyCheckins(): HasMany
+    {
+        return $this->hasMany(ProtocolWeeklyCheckin::class);
+    }
+
+    /**
      * The items the patient is currently asked to follow.
      *
      * @return HasMany<ProtocolItem, $this>

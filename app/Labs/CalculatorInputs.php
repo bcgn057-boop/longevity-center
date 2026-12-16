@@ -16,7 +16,7 @@ final class CalculatorInputs
     /**
      * @var array<int, string>
      */
-    public const CODES = ['insulin_fasting', 'glucose_fasting', 'triglycerides', 'total_cholesterol', 'hdl_c', 'testosterone_total', 'shbg', 'albumin', 'cortisol_am'];
+    public const CODES = ['insulin_fasting', 'glucose_fasting', 'triglycerides', 'total_cholesterol', 'hdl_c', 'testosterone_total', 'shbg', 'albumin', 'cortisol_am', 'iron_serum', 'uibc', 'tibc', 'neutrophils_abs', 'lymphocytes_abs', 'monocytes_abs', 'dhea_unconjugated'];
 
     /**
      * @return array<string, array{value: string, unit: string, date: string, iso: string}>

@@ -139,9 +139,9 @@ export const calculators: Calculator[] = [
         title: 'Iron profile',
         blurb: 'Total iron-binding capacity and transferrin saturation from serum iron and UIBC or TIBC.',
         fields: [
-            { key: 'iron', label: 'Serum iron', units: [u('µg/dL'), u('µmol/L', 5.585)] },
-            { key: 'uibc', label: 'UIBC (or leave empty and give TIBC)', units: [u('µg/dL'), u('µmol/L', 5.585)], optional: true },
-            { key: 'tibc', label: 'TIBC (or leave empty and give UIBC)', units: [u('µg/dL'), u('µmol/L', 5.585)], optional: true },
+            { key: 'iron', label: 'Serum iron', units: [u('µg/dL'), u('µmol/L', 5.585)], code: 'iron_serum' },
+            { key: 'uibc', label: 'UIBC (or leave empty and give TIBC)', units: [u('µg/dL'), u('µmol/L', 5.585)], optional: true, code: 'uibc' },
+            { key: 'tibc', label: 'TIBC (or leave empty and give UIBC)', units: [u('µg/dL'), u('µmol/L', 5.585)], optional: true, code: 'tibc' },
         ],
         compute: ({ iron, uibc, tibc }) => {
             const total = ok(tibc) ? tibc : ok(iron) && ok(uibc) ? iron + uibc : null;
@@ -160,9 +160,9 @@ export const calculators: Calculator[] = [
         title: 'Neutrophil ratios (NLR)',
         blurb: 'Inflammation and immune-ageing marker from a blood count. Use absolute counts in one unit.',
         fields: [
-            { key: 'neut', label: 'Neutrophils (absolute)', units: [u('cells/µL')] },
-            { key: 'lymph', label: 'Lymphocytes (absolute)', units: [u('cells/µL')] },
-            { key: 'mono', label: 'Monocytes (absolute, optional)', units: [u('cells/µL')], optional: true },
+            { key: 'neut', label: 'Neutrophils (absolute)', units: [u('cells/µL')], code: 'neutrophils_abs' },
+            { key: 'lymph', label: 'Lymphocytes (absolute)', units: [u('cells/µL')], code: 'lymphocytes_abs' },
+            { key: 'mono', label: 'Monocytes (absolute, optional)', units: [u('cells/µL')], optional: true, code: 'monocytes_abs' },
         ],
         compute: ({ neut, lymph, mono }) => [
             { label: 'Neutrophil-to-lymphocyte ratio', value: ok(neut) && ok(lymph) ? neut / lymph : null, digits: 2 },
@@ -201,7 +201,7 @@ export const calculators: Calculator[] = [
         blurb: 'Serum or plasma cortisol against unconjugated DHEA (not DHEA-S), as a molar ratio.',
         fields: [
             { key: 'cortisol', label: 'Cortisol', units: [u('nmol/L'), u('µg/dL', 27.59)], code: 'cortisol_am' },
-            { key: 'dhea', label: 'DHEA (unconjugated)', units: [u('nmol/L'), u('ng/dL', 0.03467), u('ng/mL', 3.467)] },
+            { key: 'dhea', label: 'DHEA (unconjugated)', units: [u('nmol/L'), u('ng/dL', 0.03467), u('ng/mL', 3.467)], code: 'dhea_unconjugated' },
         ],
         compute: ({ cortisol, dhea }) => [
             { label: 'Cortisol / DHEA', value: ok(cortisol) && ok(dhea) ? cortisol / dhea : null, digits: 1, note: "No universal cut-off: use your lab's interval." },

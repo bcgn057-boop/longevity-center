@@ -39,7 +39,7 @@ class DashboardController extends Controller
             // Cards a patient can open in place, with their details loaded
             // the first time one is opened.
             'inlinePanels' => $patient ? ['protocol', 'appointments'] : [],
-            'protocolDetails' => $patient ? Inertia::optional(fn () => $this->protocolDetails($patient)) : null,
+            'weeklyCheckin' => $patient ? Inertia::optional(fn () => $this->weeklyCheckin($patient)) : null,
             'appointmentDetails' => $patient ? Inertia::optional(fn () => $this->appointmentDetails($patient, $request)) : null,
             // The patient's own measurements and scores, loaded once the page is up.
             'bodyMap' => $patient ? Inertia::optional(fn () => $this->bodyMap($patient)) : null,
@@ -83,18 +83,15 @@ class DashboardController extends Controller
     }
 
     /**
-     * The patient's protocol items for today, with whether each is ticked.
+     * The patient's protocols in effect, with their weeks and check-ins.
      *
      * @return array<int, array<string, mixed>>
      */
-    private function protocolDetails(Patient $patient): array
+    private function weeklyCheckin(Patient $patient): array
     {
-        $days = PrescriptionPresenter::trackedDays();
-        $today = Prescription::today();
-
         $prescriptions = $patient->prescriptions()
             ->inEffect()
-            ->with(['currentItems.adherences' => fn ($query) => $query->whereDate('scheduled_date', '>=', $days[0])])
+            ->with(['weeklyCheckins', 'currentItems'])
             ->orderBy('starts_on')
             ->orderBy('id')
             ->get();
@@ -104,29 +101,7 @@ class DashboardController extends Controller
             'results' => $prescriptions->count(),
         ]);
 
-        $items = [];
-
-        foreach (PrescriptionPresenter::forPatient($prescriptions) as $prescription) {
-            foreach ($prescription['items'] as $item) {
-                $day = collect($item['days'])->firstWhere('date', $today);
-
-                if ($day && $day['scheduled']) {
-                    $items[] = [
-                        'id' => $item['id'],
-                        'protocol' => $prescription['title'],
-                        'name' => $item['name'],
-                        'dosage' => $item['dosage'],
-                        'instructions' => $item['instructions'],
-                        'frequency_label' => $item['frequency_label'],
-                        'date' => $today,
-                        'taken' => $day['taken'],
-                        'notes' => $day['notes'],
-                    ];
-                }
-            }
-        }
-
-        return $items;
+        return PrescriptionPresenter::forPatient($prescriptions);
     }
 
     /**

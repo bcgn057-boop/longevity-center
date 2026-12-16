@@ -77,6 +77,7 @@ enum AuditEvent: string
     case ProtocolItemAdjusted = 'protocol_item.adjusted';
     case ProtocolItemDiscontinued = 'protocol_item.discontinued';
     case AdherenceRecorded = 'protocol_adherence.recorded';
+    case WeeklyCheckinRecorded = 'protocol_checkin.recorded';
 
     // Functional assessments
     case AssessmentRecorded = 'assessment.recorded';

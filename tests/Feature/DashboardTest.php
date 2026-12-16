@@ -248,7 +248,7 @@ describe('a patient opening cards in place', function () {
         $page = $this->actingAs($account)->get(route('dashboard'))->assertOk()->viewData('page')['props'];
 
         expect($page['inlinePanels'])->toBe(['protocol', 'appointments'])
-            ->and($page)->not->toHaveKeys(['protocolDetails', 'appointmentDetails']);
+            ->and($page)->not->toHaveKeys(['weeklyCheckin', 'appointmentDetails']);
 
         $this->actingAs($doctor)->get(route('dashboard'))
             ->assertInertia(fn ($page) => $page->where('inlinePanels', []));
