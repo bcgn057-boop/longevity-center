@@ -73,7 +73,13 @@ const callouts = computed(() =>
                 ]),
             ) + 32;
 
-            return { ...item, box: [item.box[0], item.box[1], Math.max(item.box[2], Math.ceil(needed))] as const };
+            const width = Math.max(item.box[2], Math.ceil(needed));
+            // A callout left of the body grows leftwards, keeping its right edge, so it never covers a hand or a leg.
+            const onLeft = item.dot[0] > item.box[0] + item.box[2];
+            // One right of the body grows rightwards but stays inside the picture.
+            const x = onLeft ? Math.max(4, item.box[0] + item.box[2] - width) : Math.min(item.box[0], 860 - width);
+
+            return { ...item, box: [x, item.box[1], width] as const };
         }),
 );
 
@@ -301,7 +307,7 @@ function leader(item: { box: readonly number[]; dot: readonly number[] }): { x1:
         </defs>
 
         <image
-            href="/images/body-map.png"
+            href="/images/body-map.png?v=2"
             x="224"
             y="0"
             width="424"
@@ -310,7 +316,8 @@ function leader(item: { box: readonly number[]; dot: readonly number[] }): { x1:
             :style="{
                 transformOrigin: `${CENTRE_X}px 0px`,
                 transform: `scaleX(${bodyScale})`,
-                maskImage: 'linear-gradient(to right, transparent, #000 10%, #000 90%, transparent), linear-gradient(to bottom, transparent, #000 4%, #000 94%, transparent)',
+                // The artwork sits 7px or more inside its edges, so only the last few pixels are softened: hands and feet stay whole.
+                maskImage: 'linear-gradient(to right, transparent, #000 1.5%, #000 98.5%, transparent), linear-gradient(to bottom, transparent, #000 1%, #000 99%, transparent)',
                 maskComposite: 'intersect',
             }"
         />

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { Armchair, BatteryCharging, ChevronDown, Pause, Play, Flame, Footprints, Hand, Heart, HeartPulse, Info, Pencil, Ruler, Salad, Scale, ShieldAlert, Target, TrendingUp, Zap } from '@lucide/vue';
+import { Armchair, BatteryCharging, ChevronDown, Flame, Footprints, Hand, Heart, HeartPulse, Info, Pencil, Ruler, Salad, Scale, ShieldAlert, Target, TrendingUp, Zap } from '@lucide/vue';
 import { router } from '@inertiajs/vue3';
-import { computed, onBeforeUnmount, reactive, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import type { Component } from 'vue';
 import BodyFigure from '@/components/patients/BodyFigure.vue';
 import MetricHistory from '@/components/patients/MetricHistory.vue';
@@ -37,70 +37,6 @@ const viewOptions: { value: 'body' | 'organs'; label: string }[] = [
 
 // The point the pointer is over, on the figure or on a card, lights up in the other.
 const hoverKey = ref<string | null>(null);
-
-// Replaying the map as it stood on an earlier day: every date anything was
-// recorded, and the one being shown. The last is the latest, as it is now.
-const dates = computed(() => [...new Set(props.metrics.flatMap((metric) => metric.series.map((point) => point.date)))].sort());
-const step = ref<number | null>(null);
-const stepIndex = computed(() => Math.min(step.value ?? dates.value.length - 1, dates.value.length - 1));
-const replaying = computed(() => dates.value.length > 1 && stepIndex.value < dates.value.length - 1);
-const asOf = computed(() => dates.value[stepIndex.value] ?? null);
-
-// Each measurement as it was on that day: its last reading up to then, with the status it had. Those not yet recorded drop out.
-const pastMetrics = computed<BodyMetric[]>(() => {
-    if (!replaying.value || asOf.value === null) {
-        return props.metrics;
-    }
-
-    const limit = asOf.value;
-
-    return props.metrics.flatMap((metric) => {
-        const upTo = metric.series.filter((point) => point.date <= limit);
-        const last = upTo.at(-1);
-
-        return last ? [{ ...metric, value: last.value, date: last.date, status: last.status, series: upTo }] : [];
-    });
-});
-
-const playing = ref(false);
-let timer: ReturnType<typeof setInterval> | null = null;
-
-function stopPlaying(): void {
-    playing.value = false;
-
-    if (timer !== null) {
-        clearInterval(timer);
-        timer = null;
-    }
-}
-
-function togglePlay(): void {
-    if (playing.value) {
-        stopPlaying();
-
-        return;
-    }
-
-    // From the start, unless it is already part-way through.
-    step.value = stepIndex.value >= dates.value.length - 1 ? 0 : stepIndex.value;
-    playing.value = true;
-    timer = setInterval(() => {
-        if (stepIndex.value >= dates.value.length - 1) {
-            stopPlaying();
-
-            return;
-        }
-
-        step.value = stepIndex.value + 1;
-    }, 1100);
-}
-
-function scrub(index: number): void {
-    stopPlaying();
-    step.value = index;
-}
-
-onBeforeUnmount(stopPlaying);
 
 // The ideal ranges a clinician can correct, and the text being typed for each.
 const editableKeys = ['bmi', 'weight_kg', 'waist_cm', 'systolic_bp', 'diastolic_bp', 'grip_left_kg', 'grip_right_kg', 'chair_stand_reps', 'walk_6min_m'];
@@ -368,7 +304,7 @@ function select(key: string): void {
 
                 <div class="p-2">
                     <BodyFigure
-                        :metrics="pastMetrics"
+                        :metrics="metrics"
                         :selected="selectedKey"
                         :hidden="hidden"
                         :ideal="showIdeal"
@@ -377,31 +313,6 @@ function select(key: string): void {
                         @select="select"
                         @hover="hoverKey = $event"
                     />
-
-                    <!-- Scrub back through every date something was recorded. -->
-                    <div v-if="dates.length > 1" class="mx-2 mb-2 space-y-1 rounded-md border bg-muted/30 px-3 py-2">
-                        <div class="flex items-center gap-3">
-                            <Button type="button" size="icon" variant="outline" class="size-7 shrink-0" :aria-label="playing ? 'Pause the replay' : 'Replay the readings over time'" @click="togglePlay">
-                                <Pause v-if="playing" class="size-3.5" aria-hidden="true" />
-                                <Play v-else class="size-3.5" aria-hidden="true" />
-                            </Button>
-                            <input
-                                type="range"
-                                class="h-1.5 flex-1 cursor-pointer accent-[#d98862]"
-                                min="0"
-                                :max="dates.length - 1"
-                                :value="stepIndex"
-                                aria-label="Show the body map as it was on"
-                                :aria-valuetext="asOf ? day(asOf) : ''"
-                                @input="scrub(Number(($event.target as HTMLInputElement).value))"
-                            />
-                            <Button v-if="replaying" type="button" size="sm" variant="ghost" class="h-7 px-2 text-xs" @click="scrub(dates.length - 1)">Latest</Button>
-                        </div>
-                        <p class="text-center text-[11px] text-muted-foreground">
-                            <template v-if="replaying && asOf">As it stood on {{ day(asOf) }}</template>
-                            <template v-else>Latest · drag back to see how it changed ({{ dates.length }} dates)</template>
-                        </p>
-                    </div>
                     <div v-if="view === 'body'" class="flex justify-center gap-4 pb-1 text-xs text-muted-foreground">
                         <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-blue-500" /> Body measurements</span>
                         <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-emerald-500" /> Strength &amp; mobility</span>
