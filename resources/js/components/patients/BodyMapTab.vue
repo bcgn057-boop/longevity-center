@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { Armchair, BatteryCharging, ChevronDown, Flame, Footprints, Hand, Heart, HeartPulse, Info, Pencil, Ruler, Salad, Scale, ShieldAlert, Target, TrendingUp, Zap } from '@lucide/vue';
+import { Armchair, BatteryCharging, ChevronDown, Pause, Play, Flame, Footprints, Hand, Heart, HeartPulse, Info, Pencil, Ruler, Salad, Scale, ShieldAlert, Target, TrendingUp, Zap } from '@lucide/vue';
 import { router } from '@inertiajs/vue3';
-import { computed, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref } from 'vue';
 import type { Component } from 'vue';
 import BodyFigure from '@/components/patients/BodyFigure.vue';
 import MetricHistory from '@/components/patients/MetricHistory.vue';
@@ -27,6 +27,80 @@ const props = defineProps<{
 
 // Showing the ideal ranges, rather than the patient's own readings.
 const showIdeal = ref(false);
+
+// Which view of the figure: the measurements, or the four scores on their organs.
+const view = ref<'body' | 'organs'>('body');
+const viewOptions: { value: 'body' | 'organs'; label: string }[] = [
+    { value: 'body', label: 'Body' },
+    { value: 'organs', label: 'Organs' },
+];
+
+// The point the pointer is over, on the figure or on a card, lights up in the other.
+const hoverKey = ref<string | null>(null);
+
+// Replaying the map as it stood on an earlier day: every date anything was
+// recorded, and the one being shown. The last is the latest, as it is now.
+const dates = computed(() => [...new Set(props.metrics.flatMap((metric) => metric.series.map((point) => point.date)))].sort());
+const step = ref<number | null>(null);
+const stepIndex = computed(() => Math.min(step.value ?? dates.value.length - 1, dates.value.length - 1));
+const replaying = computed(() => dates.value.length > 1 && stepIndex.value < dates.value.length - 1);
+const asOf = computed(() => dates.value[stepIndex.value] ?? null);
+
+// Each measurement as it was on that day: its last reading up to then, with the status it had. Those not yet recorded drop out.
+const pastMetrics = computed<BodyMetric[]>(() => {
+    if (!replaying.value || asOf.value === null) {
+        return props.metrics;
+    }
+
+    const limit = asOf.value;
+
+    return props.metrics.flatMap((metric) => {
+        const upTo = metric.series.filter((point) => point.date <= limit);
+        const last = upTo.at(-1);
+
+        return last ? [{ ...metric, value: last.value, date: last.date, status: last.status, series: upTo }] : [];
+    });
+});
+
+const playing = ref(false);
+let timer: ReturnType<typeof setInterval> | null = null;
+
+function stopPlaying(): void {
+    playing.value = false;
+
+    if (timer !== null) {
+        clearInterval(timer);
+        timer = null;
+    }
+}
+
+function togglePlay(): void {
+    if (playing.value) {
+        stopPlaying();
+
+        return;
+    }
+
+    // From the start, unless it is already part-way through.
+    step.value = stepIndex.value >= dates.value.length - 1 ? 0 : stepIndex.value;
+    playing.value = true;
+    timer = setInterval(() => {
+        if (stepIndex.value >= dates.value.length - 1) {
+            stopPlaying();
+
+            return;
+        }
+
+        step.value = stepIndex.value + 1;
+    }, 1100);
+}
+
+function scrub(index: number): void {
+    stopPlaying();
+    step.value = index;
+}
+
+onBeforeUnmount(stopPlaying);
 
 // The ideal ranges a clinician can correct, and the text being typed for each.
 const editableKeys = ['bmi', 'weight_kg', 'waist_cm', 'systolic_bp', 'diastolic_bp', 'grip_left_kg', 'grip_right_kg', 'chair_stand_reps', 'walk_6min_m'];
@@ -221,8 +295,10 @@ function select(key: string): void {
                             :key="metric.key"
                             type="button"
                             class="group rounded-lg border p-3 text-left transition-shadow hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                            :class="[section.tint, selectedKey === metric.key && 'ring-2 ring-offset-1', selectedKey === metric.key && section.ring, isLoneLast(section.group, index) && 'sm:col-span-2']"
+                            :class="[section.tint, (selectedKey === metric.key || hoverKey === metric.key) && 'ring-2 ring-offset-1', (selectedKey === metric.key || hoverKey === metric.key) && section.ring, isLoneLast(section.group, index) && 'sm:col-span-2']"
                             :aria-pressed="selectedKey === metric.key"
+                            @pointerenter="hoverKey = metric.key"
+                            @pointerleave="hoverKey = null"
                             @click="select(metric.key)"
                         >
                             <div class="flex items-center justify-between text-xs text-muted-foreground">
@@ -274,9 +350,59 @@ function select(key: string): void {
                     </Button>
                 </div>
 
+                <div class="flex justify-center" role="group" aria-label="Which view of the body">
+                    <div class="inline-flex rounded-md border p-0.5 text-xs">
+                        <button
+                            v-for="option in viewOptions"
+                            :key="option.value"
+                            type="button"
+                            class="rounded px-3 py-1 font-medium transition focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                            :class="view === option.value ? 'bg-[#d98862] text-white' : 'text-muted-foreground hover:text-foreground'"
+                            :aria-pressed="view === option.value"
+                            @click="view = option.value"
+                        >
+                            {{ option.label }}
+                        </button>
+                    </div>
+                </div>
+
                 <div class="p-2">
-                    <BodyFigure :metrics="metrics" :selected="selectedKey" :hidden="hidden" :ideal="showIdeal" @select="select" />
-                    <div class="flex justify-center gap-4 pb-1 text-xs text-muted-foreground">
+                    <BodyFigure
+                        :metrics="pastMetrics"
+                        :selected="selectedKey"
+                        :hidden="hidden"
+                        :ideal="showIdeal"
+                        :view="view"
+                        :highlight="hoverKey"
+                        @select="select"
+                        @hover="hoverKey = $event"
+                    />
+
+                    <!-- Scrub back through every date something was recorded. -->
+                    <div v-if="dates.length > 1" class="mx-2 mb-2 space-y-1 rounded-md border bg-muted/30 px-3 py-2">
+                        <div class="flex items-center gap-3">
+                            <Button type="button" size="icon" variant="outline" class="size-7 shrink-0" :aria-label="playing ? 'Pause the replay' : 'Replay the readings over time'" @click="togglePlay">
+                                <Pause v-if="playing" class="size-3.5" aria-hidden="true" />
+                                <Play v-else class="size-3.5" aria-hidden="true" />
+                            </Button>
+                            <input
+                                type="range"
+                                class="h-1.5 flex-1 cursor-pointer accent-[#d98862]"
+                                min="0"
+                                :max="dates.length - 1"
+                                :value="stepIndex"
+                                aria-label="Show the body map as it was on"
+                                :aria-valuetext="asOf ? day(asOf) : ''"
+                                @input="scrub(Number(($event.target as HTMLInputElement).value))"
+                            />
+                            <Button v-if="replaying" type="button" size="sm" variant="ghost" class="h-7 px-2 text-xs" @click="scrub(dates.length - 1)">Latest</Button>
+                        </div>
+                        <p class="text-center text-[11px] text-muted-foreground">
+                            <template v-if="replaying && asOf">As it stood on {{ day(asOf) }}</template>
+                            <template v-else>Latest · drag back to see how it changed ({{ dates.length }} dates)</template>
+                        </p>
+                    </div>
+                    <div v-if="view === 'body'" class="flex justify-center gap-4 pb-1 text-xs text-muted-foreground">
                         <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-blue-500" /> Body measurements</span>
                         <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-emerald-500" /> Strength &amp; mobility</span>
                     </div>
@@ -359,6 +485,23 @@ function select(key: string): void {
                         <span class="absolute top-4 left-[52.5%] -translate-x-1/2">Fair / moderate</span>
                         <span class="absolute top-4 right-0">Optimal</span>
                     </div>
+                </div>
+
+                <div class="space-y-2 rounded-lg border bg-muted/30 p-3">
+                    <h3 class="text-sm font-semibold">What is being done about this</h3>
+                    <p v-if="selected.ideal" class="text-xs text-muted-foreground">
+                        Aim for <span class="font-medium text-foreground">{{ selected.ideal }} {{ selected.group === 'Scores' ? '/100' : selected.unit }}</span>
+                        <span v-if="selected.ideal_custom"> (set by the care team for this patient)</span>.
+                    </p>
+                    <ul v-if="selected.focus && selected.focus.length > 0" class="space-y-1.5">
+                        <li v-for="group in selected.focus" :key="group.type" class="text-sm">
+                            <span class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{{ group.label }}</span>
+                            <span class="block">{{ group.items.join(', ') }}</span>
+                        </li>
+                    </ul>
+                    <p v-else class="text-sm text-muted-foreground">
+                        {{ canEdit ? 'No item in this patient\'s protocols bears on this yet. Add one under Protocols.' : 'Your care team has not linked a protocol item to this yet.' }}
+                    </p>
                 </div>
 
                 <MetricHistory :key="selected.key" :metric="selected" :color="selectedColor" />

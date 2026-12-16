@@ -98,3 +98,24 @@ test('an ideal range must look like a number, a limit or a range, and only clini
     $this->actingAs($doctor)->put("/patients/{$patient->id}/ideal-ranges/height_cm", ['range' => '170'])->assertNotFound();
     $this->actingAs(userWithRole(App\Enums\UserRole::Patient))->put("/patients/{$patient->id}/ideal-ranges/bmi", ['range' => '<25'])->assertForbidden();
 });
+
+test('every reading in the history carries its own status, and measurements link to the protocol items that bear on them', function () {
+    $patient = Patient::factory()->create(['sex' => Sex::Male, 'date_of_birth' => '1980-01-01']);
+    FunctionalAssessment::factory()->for($patient)->functional()->create(['measured_on' => '2026-11-01', 'measurements' => ['systolic_bp' => 150, 'height_cm' => 180]]);
+    FunctionalAssessment::factory()->for($patient)->functional()->create(['measured_on' => '2026-12-01', 'measurements' => ['systolic_bp' => 115, 'height_cm' => 180]]);
+
+    $rx = App\Models\Prescription::factory()->for($patient)->create(['starts_on' => '2026-01-01', 'ends_on' => null]);
+    App\Models\ProtocolItem::factory()->for($rx)->create(['type' => App\Enums\ProtocolItemType::Exercise, 'name' => 'Zone 2 walking', 'dosage' => null]);
+
+    $map = collect(BodyMapPresenter::metrics($patient->assessments()->get(), $patient))->keyBy('key');
+
+    expect(collect($map['systolic_bp']['series'])->pluck('status.tone')->all())->toBe(['bad', 'good'])
+        ->and($map['systolic_bp']['status']['tone'])->toBe('good')
+        ->and($map['systolic_bp']['focus'][0]['items'])->toBe(['Zone 2 walking'])
+        ->and($map['height_cm']['focus'])->toBe([]);
+
+    FunctionalAssessment::factory()->for($patient)->functional()->create(['measured_on' => '2026-12-02', 'measurements' => ['grip_left_kg' => 30]]);
+    $map = collect(BodyMapPresenter::metrics($patient->assessments()->get(), $patient))->keyBy('key');
+
+    expect($map['grip_left_kg']['focus'][0])->toMatchArray(['type' => 'exercise', 'label' => 'Exercise plan', 'items' => ['Zone 2 walking']]);
+});

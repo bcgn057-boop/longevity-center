@@ -326,6 +326,9 @@ class PatientController extends Controller
 
         $this->audit->record(AuditEvent::AssessmentsViewed, auditable: $patient, metadata: ['context' => 'body_map', 'results' => $assessments->count()]);
 
+        // The map links each measurement to the protocol items that bear on it.
+        $this->audit->record(AuditEvent::PrescriptionListed, auditable: $patient, metadata: ['context' => 'body_map']);
+
         return BodyMapPresenter::metrics($assessments, $patient);
     }
 

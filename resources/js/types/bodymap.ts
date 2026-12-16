@@ -11,6 +11,8 @@ export type BodyMetric = {
     ideal: string | null;
     // True where a clinician set this range, rather than it being calculated.
     ideal_custom?: boolean;
-    // Oldest first.
-    series: { date: string; value: number }[];
+    // Oldest first, each with the status that reading had.
+    series: { date: string; value: number; status: { text: string; tone: 'good' | 'warn' | 'bad' } | null }[];
+    // The protocol items in effect that bear on this measurement, by type.
+    focus?: { type: string; label: string; items: string[] }[];
 };

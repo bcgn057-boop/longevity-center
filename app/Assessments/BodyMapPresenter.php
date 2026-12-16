@@ -3,6 +3,7 @@
 namespace App\Assessments;
 
 use App\Enums\AssessmentKind;
+use App\Enums\ProtocolItemType;
 use App\Enums\Sex;
 use App\Models\FunctionalAssessment;
 use App\Models\Patient;
@@ -61,25 +62,94 @@ final class BodyMapPresenter
 
         // Waist against height is the standard reading for waist circumference.
         $custom = $patient ? $patient->idealRanges()->pluck('range', 'metric')->all() : [];
+        $protocol = $patient ? self::protocolItems($patient) : [];
 
-        return array_map(function (array $metric) use ($height, $weight, $sex, $born, $custom) {
-            $age = $born === null ? null : (int) $born->diffInYears(Carbon::parse($metric['date']));
+        return array_map(function (array $metric) use ($height, $weight, $sex, $born, $custom, $protocol) {
+            $ageOn = fn (string $date): ?int => $born === null ? null : (int) $born->diffInYears(Carbon::parse($date));
+            $age = $ageOn($metric['date']);
 
-            $metric['status'] ??= self::functionalStatus($metric['key'], $metric['value'], $sex, $age, $height, $weight);
+            // Each reading in the history carries its own status, so the body
+            // map can be replayed as it stood on any past date.
+            $metric['series'] = array_map(
+                fn (array $point) => $point + ['status' => self::statusAt($metric['key'], $point['value'], $sex, $ageOn($point['date']), $height, $weight)],
+                $metric['series'],
+            );
+            $metric['status'] = $metric['series'][array_key_last($metric['series'])]['status'];
             $metric['ideal'] = $custom[$metric['key']] ?? self::ideal($metric['key'], $sex, $age, $height, $weight);
             $metric['ideal_custom'] = isset($custom[$metric['key']]);
-
-            if ($metric['key'] === 'waist_cm' && $height) {
-                $ratio = $metric['value'] / $height;
-                $metric['status'] = match (true) {
-                    $ratio < 0.5 => ['text' => 'Optimal', 'tone' => 'good'],
-                    $ratio < 0.6 => ['text' => 'Increased risk', 'tone' => 'warn'],
-                    default => ['text' => 'High risk', 'tone' => 'bad'],
-                };
-            }
+            $metric['focus'] = self::focus($metric['key'], $protocol);
 
             return $metric;
         }, $metrics);
+    }
+
+    /**
+     * A reading's status: the published range for it, else the norm for the
+     * patient's sex and age, and waist against height.
+     *
+     * @return array{text: string, tone: string}|null
+     */
+    private static function statusAt(string $key, int|float $value, ?Sex $sex, ?int $age, int|float|null $height, int|float|null $weight): ?array
+    {
+        if ($key === 'waist_cm' && $height) {
+            $ratio = $value / $height;
+
+            return match (true) {
+                $ratio < 0.5 => ['text' => 'Optimal', 'tone' => 'good'],
+                $ratio < 0.6 => ['text' => 'Increased risk', 'tone' => 'warn'],
+                default => ['text' => 'High risk', 'tone' => 'bad'],
+            };
+        }
+
+        return self::status($key, $value) ?? self::functionalStatus($key, $value, $sex, $age, $height, $weight);
+    }
+
+    /**
+     * The items of the patient's protocols in effect, by type, for linking to
+     * the measurements they are meant to move.
+     *
+     * @return array<string, array<int, string>>
+     */
+    private static function protocolItems(Patient $patient): array
+    {
+        $byType = [];
+
+        foreach ($patient->prescriptions()->inEffect()->with('currentItems')->get() as $prescription) {
+            foreach ($prescription->currentItems as $item) {
+                $byType[$item->type->value][] = trim($item->name.($item->dosage ? ' · '.$item->dosage : ''));
+            }
+        }
+
+        return $byType;
+    }
+
+    /**
+     * The protocol items that bear on a measurement, grouped by type.
+     *
+     * @param  array<string, array<int, string>>  $protocol
+     * @return array<int, array{type: string, label: string, items: array<int, string>}>
+     */
+    private static function focus(string $key, array $protocol): array
+    {
+        $types = match ($key) {
+            'weight_kg', 'bmi', 'waist_cm' => ['nutrition', 'sample_diet_plan', 'exercise', 'medication'],
+            'systolic_bp', 'diastolic_bp' => ['medication', 'nutrition', 'exercise', 'supplement'],
+            'grip_left_kg', 'grip_right_kg', 'chair_stand_reps', 'walk_6min_m' => ['exercise', 'nutrition', 'supplement'],
+            'metabolic_score', 'liver_gut_score' => ['nutrition', 'exercise', 'supplement', 'medication'],
+            'inflammatory_score' => ['nutrition', 'supplement', 'therapy'],
+            'recovery_score' => ['exercise', 'therapy', 'supplement'],
+            default => [],
+        };
+
+        $groups = [];
+
+        foreach ($types as $type) {
+            if (! empty($protocol[$type])) {
+                $groups[] = ['type' => $type, 'label' => ProtocolItemType::from($type)->label(), 'items' => $protocol[$type]];
+            }
+        }
+
+        return $groups;
     }
 
     /**
@@ -141,6 +211,8 @@ final class BodyMapPresenter
             'waist_cm' => $height ? '<'.round($height * 0.5) : null,
             'systolic_bp' => '<120',
             'diastolic_bp' => '<80',
+            // The "optimal" band of the four health scores.
+            'metabolic_score', 'inflammatory_score', 'recovery_score', 'liver_gut_score' => '≥70',
             'grip_left_kg', 'grip_right_kg' => $known ? '≥'.($male ? 27 : 16) : null,
             'chair_stand_reps' => $known && $age !== null ? self::chairStandTarget($age, $male) : null,
             'walk_6min_m' => $known && $age !== null && $height && $weight

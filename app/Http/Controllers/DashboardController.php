@@ -65,6 +65,8 @@ class DashboardController extends Controller
 
         app(AuditLogger::class)->record(AuditEvent::AssessmentsViewed, auditable: $patient, metadata: ['context' => 'dashboard_body_map', 'results' => $assessments->count()]);
 
+        app(AuditLogger::class)->record(AuditEvent::PrescriptionListed, auditable: $patient, metadata: ['context' => 'dashboard_body_map']);
+
         return BodyMapPresenter::metrics($assessments, $patient);
     }
 

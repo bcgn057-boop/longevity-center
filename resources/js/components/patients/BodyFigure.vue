@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import type { BodyMetric } from '@/types';
 
 // A front view of the body (public/images/body-map.png) with the latest
@@ -13,9 +13,13 @@ const props = defineProps<{
     // Show the range worth aiming for at each point, on an ideal body, with
     // the patient's own reading underneath.
     ideal?: boolean;
+    // 'body' marks the measurements; 'organs' marks the four health scores on the organs they describe.
+    view?: 'body' | 'organs';
+    // A measurement lit from outside, such as the card the pointer is over.
+    highlight?: string | null;
 }>();
 
-defineEmits<{ select: [key: string] }>();
+const emit = defineEmits<{ select: [key: string]; hover: [key: string | null] }>();
 
 const BLUE = '#4a86e0';
 const GREEN = '#3bb89a';
@@ -33,7 +37,9 @@ type Tone = keyof typeof TONES;
 // callout's [x, y, width] with a fixed height.
 const BOX_H = 78;
 
-const allCallouts = [
+type Callout = { key: string; label: string; box: readonly number[]; dot: readonly number[]; color: string; ownDot?: boolean };
+
+const allCallouts: readonly Callout[] = [
     { key: 'height_cm', label: 'Height', box: [215, 12, 100], dot: [432, 50], color: BLUE },
     { key: 'weight_kg', label: 'Weight', box: [162, 185, 96], dot: [326, 286], color: BLUE },
     { key: 'waist_cm', label: 'Waist circumference', box: [60, 352, 172], dot: [431, 360], color: BLUE },
@@ -43,11 +49,20 @@ const allCallouts = [
     { key: 'bmi', label: 'Body mass index', box: [652, 330, 176], dot: [490, 428], color: BLUE, ownDot: true },
     { key: 'grip_left_kg', label: 'Grip strength, left hand', box: [652, 455, 176], dot: [592, 473], color: BLUE },
     { key: 'walk_6min_m', label: '6-minute walk distance', box: [617, 600, 196], dot: [485, 550], color: GREEN },
-] as const;
+];
+
+// The health scores, each on the organ it describes.
+const PEACH = '#d98862';
+const organCallouts: readonly Callout[] = [
+    { key: 'inflammatory_score', label: 'Immune · Inflammation', box: [14, 150, 200], dot: [436, 196], color: PEACH },
+    { key: 'liver_gut_score', label: 'Liver & gut', box: [14, 300, 200], dot: [405, 300], color: PEACH },
+    { key: 'recovery_score', label: 'Heart · Recovery', box: [650, 170, 200], dot: [458, 252], color: PEACH },
+    { key: 'metabolic_score', label: 'Pancreas · Metabolic', box: [650, 310, 200], dot: [464, 318], color: PEACH },
+];
 
 // Each callout is at least as wide as its text, so nothing runs past the box.
 const callouts = computed(() =>
-    allCallouts
+    (props.view === 'organs' ? organCallouts : allCallouts)
         .filter((item) => !props.hidden?.includes(item.key))
         .map((item) => {
             const needed = Math.max(
@@ -78,6 +93,13 @@ function actualTone(key: string): Tone | null {
         const [sys, dia] = [own('systolic_bp'), own('diastolic_bp')];
 
         return sys && dia ? (RANK[sys] >= RANK[dia] ? sys : dia) : (sys ?? dia);
+    }
+
+    // The health scores are read against fixed bands: under 35 needs attention, under 70 is fair.
+    if (key.endsWith('_score')) {
+        const score = byKey.value[key]?.value;
+
+        return score === undefined ? null : score < 35 ? 'bad' : score < 70 ? 'warn' : 'good';
     }
 
     return key === 'weight_kg' ? own('bmi') : own(key);
@@ -115,6 +137,10 @@ const statusText = (key: string): string | null => {
         return byKey.value.systolic_bp?.status?.text ?? null;
     }
 
+    if (key.endsWith('_score')) {
+        return { good: 'Optimal', warn: 'Fair', bad: 'Needs attention' }[actualTone(key) ?? 'good'];
+    }
+
     return (key === 'weight_kg' ? byKey.value.bmi : byKey.value[key])?.status?.text ?? null;
 };
 
@@ -134,6 +160,10 @@ const dotOf = (item: { dot: readonly number[] }): [number, number] => [dotX(item
 // The waist band is drawn at the waist and grows with waist to height: 0.5
 // is the healthy limit.
 const waist = computed(() => {
+    if (props.view === 'organs') {
+        return null;
+    }
+
     const metric = byKey.value.waist_cm;
     const height = byKey.value.height_cm?.value;
 
@@ -203,6 +233,47 @@ function currentReading(key: string): Reading {
         : { number: '—', unit: '', note: 'Not recorded' };
 }
 
+// The point the pointer (or keyboard focus) is on, else the one lit from outside.
+const hovered = ref<string | null>(null);
+const active = computed(() => {
+    const key = hovered.value ?? props.highlight ?? null;
+
+    return key === 'systolic_bp' || key === 'diastolic_bp' ? 'bp' : key;
+});
+
+function hover(key: string | null): void {
+    hovered.value = key;
+    emit('hover', key);
+}
+
+// What the popup over the active point says: its status, the range worth
+// aiming for, and how it has moved since the reading before.
+const tip = computed(() => {
+    const item = callouts.value.find((candidate) => candidate.key === active.value);
+
+    if (!item) {
+        return null;
+    }
+
+    const metric = byKey.value[item.key === 'bp' ? 'systolic_bp' : item.key];
+    const aim = idealReading(item.key);
+    const [before, latest] = metric ? metric.series.slice(-2) : [];
+    const moved = before && latest ? Math.round((latest.value - before.value) * 100) / 100 : null;
+    const lines = [
+        statusText(item.key) ?? 'No standard range',
+        aim ? `Aim for ${aim.number}${aim.unit ? ` ${aim.unit}` : ''}` : null,
+        moved === null ? 'First reading' : moved === 0 ? `No change since ${day(before.date)}` : `${moved > 0 ? '▲ +' : '▼ '}${moved} since ${day(before.date)}`,
+    ].filter((line): line is string => line !== null);
+    const width = Math.max(190, ...lines.map((line) => line.length * 7.4 + 28));
+    const height = 20 + lines.length * 21;
+    const [bx, by, bw] = item.box;
+    // Above the callout, or below it when there is no room.
+    const y = by - height - 10 >= 0 ? by - height - 10 : by + BOX_H + 10;
+    const x = Math.min(864 - width - 4, Math.max(4, bx + bw / 2 - width / 2));
+
+    return { x, y, width, height, lines, key: item.key };
+});
+
 // Selecting blood pressure shows the systolic reading's history.
 const target = (key: string) => (key === 'bp' ? 'systolic_bp' : key);
 const isSelected = (key: string) => props.selected === target(key);
@@ -267,7 +338,7 @@ function leader(item: { box: readonly number[]; dot: readonly number[] }): { x1:
                 :x2="leader(item).x2"
                 :y2="leader(item).y2"
                 :stroke="item.color"
-                stroke-width="2.2"
+                :stroke-width="active === item.key ? 4 : 2.2"
                 stroke-dasharray="7 6"
                 stroke-linecap="round"
                 opacity="0.75"
@@ -308,6 +379,10 @@ function leader(item: { box: readonly number[]; dot: readonly number[] }): { x1:
             :aria-label="`${item.label}: ${reading(item.key).number} ${reading(item.key).unit}`"
             :aria-pressed="isSelected(item.key)"
             @click="$emit('select', target(item.key))"
+            @pointerenter="hover(item.key)"
+            @pointerleave="hover(null)"
+            @focus="hover(item.key)"
+            @blur="hover(null)"
             @keydown.enter.prevent="$emit('select', target(item.key))"
             @keydown.space.prevent="$emit('select', target(item.key))"
         >
@@ -321,7 +396,7 @@ function leader(item: { box: readonly number[]; dot: readonly number[] }): { x1:
                 fill="white"
                 filter="url(#callout-shadow)"
                 :stroke="isSelected(item.key) ? colorOf(item) : isAlert(item.key) ? colorOf(item) : '#d9e1ec'"
-                :stroke-width="isSelected(item.key) ? 3 : isAlert(item.key) ? 2.5 : 1.5"
+                :stroke-width="isSelected(item.key) || active === item.key ? 3 : isAlert(item.key) ? 2.5 : 1.5"
             />
             <rect
                 v-if="toneOf(item.key)"
@@ -364,10 +439,29 @@ function leader(item: { box: readonly number[]; dot: readonly number[] }): { x1:
             </text>
             <text :x="item.box[0] + 14" :y="item.box[1] + 71" font-size="13" fill="#7a8799">{{ reading(item.key).note }}</text>
         </g>
+
+        <!-- The popup over the point the pointer is on. -->
+        <g v-if="tip" class="tip" pointer-events="none" aria-hidden="true">
+            <rect :x="tip.x" :y="tip.y" :width="tip.width" :height="tip.height" rx="10" fill="#1c2a3f" opacity="0.95" />
+            <text v-for="(line, index) in tip.lines" :key="index" :x="tip.x + 14" :y="tip.y + 24 + index * 21" font-size="14" :font-weight="index === 0 ? 700 : 400" fill="white">{{ line }}</text>
+        </g>
     </svg>
 </template>
 
 <style scoped>
+.tip {
+    animation: tip-in 0.15s ease-out;
+}
+
+@keyframes tip-in {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
 .body-image {
     transition: transform 0.8s ease;
 }
